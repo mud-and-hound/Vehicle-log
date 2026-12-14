@@ -20,6 +20,10 @@ const PAGES = [
   { file:'vehicle-log-v3.html',   name:'บันทึกการใช้รถ',      icon:'car',   desc:'ทริปสด · กรอกย้อนหลัง · ปฏิทิน' },
   { file:'vehicle-report.html',   name:'สรุปการใช้รถรายปี',   icon:'chart', desc:'กี่กิโล · มากสุด/น้อยสุด · ตรวจข้อมูล' },
   { file:'branches-manager.html', name:'จัดการข้อมูลสาขา',    icon:'shop',  desc:'เพิ่ม / แก้ไข / ลบ รายชื่อสาขา' },
+  { file:'inventory.html',        name:'คลังอุปกรณ์ IT',      icon:'box',   desc:'กล่อง · ค้นหาของ · QR · เบิก / ยืม / คืน' },
+  { file:'inv-board.html',        name:'กระดานงาน IT',       icon:'board', desc:'ใบงานเปิด/ปิดร้าน · เช็กลิสต์เก็บอุปกรณ์ · S/N' },
+  { file:'inv-plan.html',         name:'แปลนห้อง 2D',         icon:'plan',  desc:'ออกแบบห้องเก็บของ · ตู้ ชั้น โซน · หากล่อง' },
+  { file:'inventory-notes.html',  name:'บันทึกระบบคลัง',      icon:'note',  desc:'แนวคิด · ขั้นตอน · ความคืบหน้า' },
 ];
 // ทางลัดของแต่ละหน้า: เรียกฟังก์ชันที่หน้านั้นมีอยู่แล้ว (ถ้าหน้านั้นไม่มีฟังก์ชันนั้น ปุ่มจะไม่โชว์)
 const SHORTCUTS = {
@@ -35,12 +39,27 @@ const SHORTCUTS = {
   'branches-manager.html': [
     { label:'เพิ่มสาขาใหม่', icon:'plus', fn:'openAdd' },
   ],
+  'inventory.html': [
+    { label:'สแกน QR กล่อง',     icon:'qr',     fn:'invScan' },
+    { label:'สร้างกล่องใหม่',      icon:'plus',   fn:'invNewBox' },
+    { label:'ค้นหาด้วย S/N',      icon:'search', fn:'invSnFind' },
+  ],
+  'inv-board.html': [
+    { label:'เปิดใบงาน',       icon:'plus',   fn:'invNewWO' },
+    { label:'ค้นหารหัสกล่อง',   icon:'search', fn:'invFindBox' },
+    { label:'สแกน QR',         icon:'qr',     fn:'invScanBox' },
+  ],
+  'inv-plan.html': [
+    { label:'แก้ไขแปลน', icon:'pencil', fn:'invPlanEdit' },
+  ],
 };
 const curFile = decodeURIComponent(location.pathname.split('/').pop() || '') || 'index.html';
 const CUR = PAGES.find(p=>p.file===curFile) || { file:curFile, name:(document.title||'').split('—')[0].trim() || 'IT Department', icon:'home' };
 
 const P = {
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  qr:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2"/>',
   close:'<path d="M6 6l12 12M18 6 6 18"/>',
   home:'<path d="M3.5 10.5 12 4l8.5 6.5"/><path d="M6 9v10.5h4.5V14h3v5.5H18V9"/>',
   car:'<path d="M5 16.5h14M6.5 16.5v2M17.5 16.5v2"/><path d="M4 16.5v-4l2.2-5A2 2 0 0 1 8 6.3h8a2 2 0 0 1 1.8 1.2l2.2 5v4"/><path d="M4 12.5h16"/><circle cx="7.5" cy="14.5" r=".9"/><circle cx="16.5" cy="14.5" r=".9"/>',
@@ -53,6 +72,10 @@ const P = {
   alert:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.3"/>',
   chat:'<path d="M4.5 4.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><path d="M7.5 9h9M7.5 12.5h6"/>',
   chev:'<path d="m9 6 6 6-6 6"/>',
+  box:'<path d="M3.5 7.5 12 3.2l8.5 4.3v9L12 20.8l-8.5-4.3z"/><path d="M3.5 7.5 12 11.8l8.5-4.3M12 11.8v9"/>',
+  board:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.2 4.5v15M14.8 4.5v15"/>',
+  plan:'<path d="M3.5 6.5 9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5L3.5 20z"/><path d="M9 4v13.5M15 6.5V20"/>',
+  note:'<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6"/>',
 };
 const icon = (n, cls) => `<svg class="ui-ic${cls?' '+cls:''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]||''}</svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -116,6 +139,15 @@ html.has-uibar body::before{content:'';display:block;height:var(--ui-h);flex-shr
 .ui-item.cur{background:var(--panel,#fff);box-shadow:inset 3px 0 0 var(--amber,#8a6a4a)}
 .ui-item.cur b,.ui-item.cur .ui-ic{color:var(--amber,#8a6a4a)}
 .ui-item .cnt{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--amber,#8a6a4a);color:#fff;font:600 11px/20px var(--mono,monospace);text-align:center}
+.ui-subs{margin:0 0 8px 20px;padding:0 0 0 16px}
+.ui-sub{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:10px;border:none;background:none;
+  color:var(--tx2,#6f675c);font-family:inherit;font-size:13.5px;text-align:left;cursor:pointer;transition:background .15s,color .15s}
+.ui-sub::before{content:"";position:absolute;left:-16px;top:50%;width:12px;border-top:1.5px solid rgba(138,106,74,.32)}
+.ui-sub::after{content:"";position:absolute;left:-16px;top:0;bottom:0;border-left:1.5px solid rgba(138,106,74,.32)}
+.ui-sub:last-child::after{bottom:50%}
+.ui-sub:hover{background:var(--panel,#fff);color:var(--tx,#2b2722)}
+.ui-sub:active{background:var(--line,#eee9e1)}
+.ui-sub .ui-ic{width:17px;height:17px;flex:none;color:var(--amber,#8a6a4a)}
 .ui-foot{margin-top:auto;padding:16px 10px 0;font-size:11px;color:var(--tx3,#a39a8d);line-height:1.6}
 @keyframes uiItemIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 #uiDrawerOv.open .ui-anim{animation:uiItemIn .4s ${EASE} both}
@@ -176,11 +208,15 @@ document.head.appendChild(style);
 let bar, ov, drawer, burger, isOpen = false, pendingClose = null, lastFocus = null;
 
 function buildMenu(){
+  const shortcuts = (SHORTCUTS[CUR.file] || []).filter(s=>s.run || typeof window[s.fn] === 'function');
+  // ทางลัดของหน้าที่เปิดอยู่ = หัวข้อย่อย วางใต้หัวข้อใหญ่ของหน้านั้น (มีเส้นต่อแบบต้นไม้)
+  const subs = shortcuts.length ? `<div class="ui-subs ui-anim" role="group" aria-label="${esc('ทางลัดของ ' + CUR.name)}">` +
+    shortcuts.map((s,i)=>`<button type="button" class="ui-sub" data-sc="${i}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`).join('') + `</div>` : '';
+  const inList = PAGES.some(p=>p.file===CUR.file);
   const pages = PAGES.map(p=>`
     <a class="ui-item ui-anim${p.file===CUR.file?' cur':''}" href="${esc(p.file)}"${p.file===CUR.file?' aria-current="page"':''}>
       ${icon(p.icon)}<span class="tx"><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></span>${p.file===CUR.file?'':icon('chev','go')}
-    </a>`).join('');
-  const shortcuts = (SHORTCUTS[CUR.file] || []).filter(s=>s.run || typeof window[s.fn] === 'function');
+    </a>${p.file===CUR.file ? subs : ''}`).join('');
   const fbCount = (document.getElementById('fbkBadge') || {}).textContent || '';
   const hasFb = !!document.getElementById('fbkLaunch');
   return `
@@ -188,7 +224,7 @@ function buildMenu(){
       <button type="button" class="ui-x" id="uiDrawerClose" aria-label="ปิดเมนู">${icon('close')}</button></div>
     <div class="ui-sec ui-anim">เมนู</div>
     ${pages}
-    ${shortcuts.length ? `<div class="ui-sec ui-anim">ทางลัดหน้านี้</div>` + shortcuts.map((s,i)=>`<button type="button" class="ui-item ui-anim" data-sc="${i}">${icon(s.icon)}<span class="tx"><b>${esc(s.label)}</b></span></button>`).join('') : ''}
+    ${subs && !inList ? `<div class="ui-sec ui-anim">ทางลัดหน้านี้</div>` + subs : ''}
     ${hasFb ? `<div class="ui-sec ui-anim">อื่นๆ</div>
       <button type="button" class="ui-item ui-anim" id="uiFeedback">${icon('chat')}<span class="tx"><b>ความคิดเห็น / แจ้งปรับปรุงระบบ</b><small>แจ้ง เพิ่ม / แก้ไข / ลบ / ปรับปรุง</small></span>${fbCount && fbCount !== '0' ? `<span class="cnt">${esc(fbCount)}</span>` : ''}</button>` : ''}
     <div class="ui-foot ui-anim">ข้อมูลทุกหน้าซิงก์จากฐานข้อมูลชุดเดียวกัน</div>`;

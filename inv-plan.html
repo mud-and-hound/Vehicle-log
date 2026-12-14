@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>แปลนห้อง 2D — IT Department</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="inv.css">
+<style>
+html{--ui-max:1400px}
+.wrap{max-width:1400px}
+body{padding-bottom:40px}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px}
+.top select{width:auto;min-width:160px;font-weight:600}
+.layout{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:980px){ .layout{grid-template-columns:1fr 320px} }
+.stage-wrap{position:relative;background:#efeae2;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden;height:min(68vh,720px);touch-action:none}
+@media (max-width:620px){ .stage-wrap{height:58vh} }
+#stage{width:100%;height:100%}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.zoom button{width:40px;height:40px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:18px;display:flex;align-items:center;justify-content:center}
+.mode-tag{position:absolute;left:8px;top:8px;z-index:2;font-size:12px;background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px}
+.palette{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin}
+.palette button{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:66px;padding:6px 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:11.5px}
+.palette button i{display:block;width:30px;height:18px;border-radius:3px}
+.palette button:hover{border-color:var(--tx3)}
+.side .card{margin-bottom:10px}
+.side h3{display:flex;align-items:center;gap:6px}
+.olist{max-height:260px;overflow:auto}
+.olist .li{padding:7px 10px;font-size:13px}
+.olist .li.on{background:rgba(138,106,74,.1)}
+.dot{width:12px;height:12px;border-radius:3px;flex:none;display:inline-block}
+.tool-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.edit-only{display:none}
+body.editing .edit-only{display:flex}
+body.editing .view-only{display:none!important}
+</style>
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <select id="room" aria-label="เลือกห้อง"></select>
+    <span class="small tx2" id="ver"></span>
+    <span class="grow"></span>
+    <button class="actor-chip" id="actor"></button>
+    <button class="btn view-only" id="editBtn">✎ แก้ไขแปลน</button>
+    <button class="btn edit-only" id="cancelBtn">ยกเลิก</button>
+    <button class="btn pri edit-only" id="saveBtn">บันทึกแปลน</button>
+  </div>
+
+  <div class="palette edit-only" id="palette"></div>
+  <div class="tool-row edit-only">
+    <button class="btn sm" id="undo" title="ย้อน (Ctrl+Z)">↶ ย้อน</button>
+    <button class="btn sm" id="redo" title="ทำซ้ำ (Ctrl+Y)">↷ ทำซ้ำ</button>
+    <button class="btn sm" id="rot">⟳ หมุน 90°</button>
+    <button class="btn sm" id="dup">⧉ ทำซ้ำชิ้น</button>
+    <button class="btn sm" id="front">ขึ้นบน</button>
+    <button class="btn sm" id="back">ลงล่าง</button>
+    <button class="btn sm danger" id="del">ลบชิ้น</button>
+    <label class="small tx2" style="display:flex;align-items:center;gap:6px;margin-left:auto"><input type="checkbox" id="snap" checked style="width:auto"> จับกริด 10 cm</label>
+  </div>
+  <div class="tool-row view-only">
+    <input id="find" type="search" placeholder="หากล่องบนแปลน เช่น GD-0012" style="flex:1;min-width:180px">
+    <button class="btn sm" id="png"></button>
+  </div>
+
+  <div class="layout">
+    <div class="stage-wrap" id="wrap">
+      <div class="mode-tag" id="modeTag">โหมดดู · แตะตู้/ชั้น/โซน เพื่อดูกล่อง</div>
+      <div id="stage"></div>
+      <div class="zoom"><button id="zin" aria-label="ซูมเข้า">+</button><button id="zout" aria-label="ซูมออก">−</button><button id="zfit" aria-label="พอดีจอ">⤢</button></div>
+    </div>
+    <div class="side">
+      <div class="card" id="props"></div>
+      <div class="card"><h3>ชิ้นในแปลน<span class="grow"></span><span class="small mute" id="objCount"></span></h3><div class="list olist" id="olist"></div></div>
+      <div class="card view-only"><h3>กล่องที่ยังไม่ได้วางบนแปลน</h3><div id="unplaced" class="small"></div></div>
+      <div class="card"><h3>เวอร์ชันแปลน</h3><div id="versions" class="small"></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/konva@10.11.0/konva.min.js"></script>
+<script src="inv-common.js"></script>
+<script src="inv-box.js"></script>
+<script>
+(function(){
+'use strict';
+const { esc, $, $$, ic, api, meta, brandOf, label, fmtDate, toast, fail, sheet, confirmBox, needActor } = INV;
+INV.mountActorChip($('#actor'));
+$('#png').innerHTML = ic('download') + ' บันทึกรูป';
+
+/* ---------- ชนิดชิ้นส่วน (หน่วย cm) ---------- */
+const TYPES = {
+  wall:    { name:'ผนัง',        w:300, h:15,  color:'#4a4a4a', link:false },
+  door:    { name:'ประตู',       w:90,  h:12,  color:'#c08a4a', link:false },
+  window:  { name:'หน้าต่าง',     w:120, h:10,  color:'#7fb3e0', link:false },
+  cabinet: { name:'ตู้',          w:120, h:50,  color:'#b98b5e', link:true, levels:4 },
+  shelf:   { name:'ชั้นวาง',      w:150, h:45,  color:'#9c7442', link:true, levels:4 },
+  table:   { name:'โต๊ะ',         w:150, h:75,  color:'#d9c6a5', link:true },
+  box:     { name:'กล่อง',        w:50,  h:40,  color:'#d8b27a', link:true },
+  stack:   { name:'กองกล่อง',     w:60,  h:50,  color:'#c49a5c', link:true },
+  open:    { name:'พื้นที่ว่าง',    w:200, h:150, color:'#2f7d4f', link:true, outline:true },
+  zone:    { name:'โซน',          w:200, h:200, color:'#b3462b', link:true, outline:true },
+  text:    { name:'ข้อความ',      w:120, h:30,  color:'#2e2a24', link:false },
+};
+$('#palette').innerHTML = Object.entries(TYPES).map(([k, t])=>`<button data-add="${k}"><i style="background:${t.outline ? 'transparent' : t.color};border:2px ${t.outline ? 'dashed' : 'solid'} ${t.color}"></i>${t.name}</button>`).join('');
+
+let M = null, room = null, boxes = [], L = null, editing = false, sel = null, baseVersion = null;
+let undoS = [], redoS = [], k = 1;
+const uid = ()=>Math.random().toString(36).slice(2, 8);
+const counter = {};
+
+/* ---------- Konva ---------- */
+const wrap = $('#wrap');
+const stage = new Konva.Stage({ container:'stage', width: wrap.clientWidth, height: wrap.clientHeight, draggable:true });
+const gridL = new Konva.Layer({ listening:false }), objL = new Konva.Layer(), uiL = new Konva.Layer();
+stage.add(gridL, objL, uiL);
+const tr = new Konva.Transformer({ rotateEnabled:true, rotationSnaps:[0, 90, 180, 270], rotationSnapTolerance:12, keepRatio:false, ignoreStroke:true,
+  borderStroke:'#8a6a4a', anchorStroke:'#8a6a4a', anchorSize:12, anchorCornerRadius:3, boundBoxFunc:(o, n)=>(Math.abs(n.width) < 8 || Math.abs(n.height) < 4) ? o : n });
+uiL.add(tr);
+new ResizeObserver(()=>{ stage.size({ width: wrap.clientWidth, height: wrap.clientHeight }); }).observe(wrap);
+
+function fit(){
+  if(!L) return;
+  const pad = 30, W = stage.width() - pad * 2, H = stage.height() - pad * 2;
+  k = Math.max(0.05, Math.min(W / L.width_cm, H / L.length_cm));
+  stage.scale({ x:k, y:k });
+  stage.position({ x:(stage.width() - L.width_cm * k) / 2, y:(stage.height() - L.length_cm * k) / 2 });
+  drawGrid(); drawObjs();
+}
+function zoomBy(f, center){
+  const old = stage.scaleX(), c = center || { x: stage.width() / 2, y: stage.height() / 2 };
+  const p = { x:(c.x - stage.x()) / old, y:(c.y - stage.y()) / old };
+  k = Math.max(0.03, Math.min(8, old * f));
+  stage.scale({ x:k, y:k }); stage.position({ x: c.x - p.x * k, y: c.y - p.y * k });
+  drawGrid(); drawObjs();
+}
+stage.on('wheel', e=>{ e.evt.preventDefault(); zoomBy(e.evt.deltaY > 0 ? 1/1.12 : 1.12, stage.getPointerPosition()); });
+// บีบนิ้วซูมบนมือถือ
+let pinch = null;
+stage.on('touchmove', e=>{
+  const t = e.evt.touches; if(t.length !== 2) return; e.evt.preventDefault();
+  const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const r = wrap.getBoundingClientRect(), c = { x:(t[0].clientX + t[1].clientX) / 2 - r.left, y:(t[0].clientY + t[1].clientY) / 2 - r.top };
+  if(pinch){ stage.draggable(false); zoomBy(d / pinch, c); }
+  pinch = d;
+});
+stage.on('touchend', ()=>{ pinch = null; stage.draggable(true); });
+$('#zin').onclick = ()=>zoomBy(1.25); $('#zout').onclick = ()=>zoomBy(0.8); $('#zfit').onclick = fit;
+
+function drawGrid(){
+  gridL.destroyChildren();
+  if(!L) return;
+  const W = L.width_cm, H = L.length_cm, sw = 1 / k;
+  gridL.add(new Konva.Rect({ x:0, y:0, width:W, height:H, fill:'#fffdf9', shadowColor:'#000', shadowOpacity:.12, shadowBlur:14 / k }));
+  const step = k > 1.2 ? 10 : 50;
+  for(let x = 0; x <= W; x += step) gridL.add(new Konva.Line({ points:[x, 0, x, H], stroke: x % 100 === 0 ? '#e2d9cb' : '#f1ebe2', strokeWidth: sw }));
+  for(let y = 0; y <= H; y += step) gridL.add(new Konva.Line({ points:[0, y, W, y], stroke: y % 100 === 0 ? '#e2d9cb' : '#f1ebe2', strokeWidth: sw }));
+  gridL.add(new Konva.Rect({ x:0, y:0, width:W, height:H, stroke:'#2e2a24', strokeWidth: 3 / k }));
+  const fs = 11 / k;
+  gridL.add(new Konva.Text({ x:0, y:-fs * 1.6, width:W, align:'center', text:`${(W/100).toFixed(2)} m`, fontSize:fs, fontFamily:'JetBrains Mono', fill:'#6f675c' }));
+  gridL.add(new Konva.Text({ x:-fs * 1.6, y:H, width:H, align:'center', rotation:-90, text:`${(H/100).toFixed(2)} m`, fontSize:fs, fontFamily:'JetBrains Mono', fill:'#6f675c' }));
+  gridL.batchDraw();
+}
+
+function boxesOn(o){ return boxes.filter(b=>b.plan_obj === o.id); }
+function drawObjs(){
+  objL.destroyChildren(); tr.nodes([]);
+  if(!L) return;
+  const fs = Math.max(9, 12) / k;
+  for(const o of L.objects){
+    if(o.hidden) continue;
+    const T = TYPES[o.type] || TYPES.box;
+    const g = new Konva.Group({ x:o.x, y:o.y, rotation:o.rot || 0, offsetX:o.w / 2, offsetY:o.h / 2, draggable: editing && !o.locked, id:o.id, name:'obj' });
+    if(o.type === 'text'){
+      g.add(new Konva.Rect({ width:o.w, height:o.h, fill:'rgba(0,0,0,0.001)' }));
+      g.add(new Konva.Text({ width:o.w, height:o.h, text:o.label || 'ข้อความ', fontSize: Math.min(o.h * .7, 40), fontFamily:'Prompt', fill:o.color || T.color, align:'center', verticalAlign:'middle' }));
+    } else {
+      g.add(new Konva.Rect({ width:o.w, height:o.h, fill: T.outline ? hexA(o.color || T.color, .08) : (o.color || T.color), stroke: T.outline ? (o.color || T.color) : 'rgba(0,0,0,.35)',
+        strokeWidth: (T.outline ? 2 : 1) / k, dash: T.outline ? [8 / k, 5 / k] : null, cornerRadius: o.type === 'box' || o.type === 'stack' ? 3 : 1 }));
+      const lv = o.levels || 0;
+      if(lv > 1 && (o.type === 'cabinet' || o.type === 'shelf')) for(let i = 1; i < lv; i++) g.add(new Konva.Line({ points:[o.w * i / lv, 0, o.w * i / lv, o.h], stroke:'rgba(0,0,0,.25)', strokeWidth:1 / k, dash:[3 / k, 3 / k] }));
+      if(o.type === 'door') g.add(new Konva.Arc({ x:0, y:o.h, innerRadius:0, outerRadius:o.w, angle:90, rotation:-90, stroke:'#c08a4a', strokeWidth:1 / k, dash:[4 / k, 4 / k] }));
+      const n = boxesOn(o).length;
+      const txt = (o.label || T.name) + (n ? `  ▣ ${n}` : '');
+      if(o.type !== 'wall' && o.type !== 'window' && o.type !== 'door' || o.label){
+        const dark = !T.outline && isDark(o.color || T.color);
+        g.add(new Konva.Text({ x:2 / k, y:2 / k, width:o.w - 4 / k, height:o.h - 4 / k, text:txt, fontSize: fs, fontFamily:'Prompt', fontStyle: n ? '600' : '400',
+          fill: T.outline ? (o.color || T.color) : (dark ? '#fff' : '#2e2a24'), align:'center', verticalAlign:'middle', wrap:'word', ellipsis:true, rotation:0 }));
+      }
+      if(n && !editing) g.add(new Konva.Rect({ width:o.w, height:o.h, stroke:'#8a6a4a', strokeWidth:2.5 / k, listening:false }));
+    }
+    g.on('click tap', e=>{ e.cancelBubble = true; select(o.id); if(!editing) showObjBoxes(o); });
+    g.on('dragmove', ()=>{ if($('#snap').checked){ g.x(Math.round(g.x() / 5) * 5); g.y(Math.round(g.y() / 5) * 5); } });
+    g.on('dragend', ()=>{ o.x = Math.round(g.x()); o.y = Math.round(g.y()); commit(); });
+    g.on('transformend', ()=>{
+      o.w = Math.max(5, Math.round(o.w * g.scaleX())); o.h = Math.max(3, Math.round(o.h * g.scaleY()));
+      if($('#snap').checked){ o.w = Math.max(10, Math.round(o.w / 10) * 10); o.h = Math.max(5, Math.round(o.h / 5) * 5); }
+      o.rot = ((Math.round(g.rotation()) % 360) + 360) % 360; o.x = Math.round(g.x()); o.y = Math.round(g.y());
+      commit();
+    });
+    objL.add(g);
+  }
+  if(sel){ const n = objL.findOne('#' + sel); if(n){ if(editing && !L.objects.find(o=>o.id === sel).locked) tr.nodes([n]); else flash(n); } }
+  objL.batchDraw(); uiL.batchDraw();
+  drawList(); drawProps();
+}
+function hexA(h, a){ const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function isDark(h){ const n = parseInt((h||'#ffffff').slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) < 140; }
+function flash(n){
+  const r = n.getClientRect({ relativeTo: uiL });
+  const hl = new Konva.Rect({ x:r.x - 4 / k, y:r.y - 4 / k, width:r.width + 8 / k, height:r.height + 8 / k, stroke:'#c0701c', strokeWidth:3 / k, cornerRadius:4 / k, listening:false, name:'hl' });
+  uiL.find('.hl').forEach(x=>x.destroy()); uiL.add(hl); uiL.batchDraw();
+}
+stage.on('click tap', e=>{ if(e.target === stage || e.target.getLayer() === gridL){ select(null); } });
+
+/* ---------- เลือก / แก้ไข ---------- */
+function select(id){ sel = id; drawObjs(); }
+function cur(){ return L && sel ? L.objects.find(o=>o.id === sel) : null; }
+function commit(){ undoS.push(JSON.stringify(L.objects)); if(undoS.length > 80) undoS.shift(); redoS = []; drawObjs(); }
+function undo(){ if(undoS.length < 2) return; redoS.push(undoS.pop()); L.objects = JSON.parse(undoS[undoS.length - 1]); if(!cur()) sel = null; drawObjs(); }
+function redo(){ if(!redoS.length) return; const s = redoS.pop(); undoS.push(s); L.objects = JSON.parse(s); drawObjs(); }
+$('#undo').onclick = undo; $('#redo').onclick = redo;
+document.addEventListener('keydown', e=>{
+  if(!editing || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y'){ e.preventDefault(); redo(); }
+  else if((e.key === 'Delete' || e.key === 'Backspace') && cur()){ e.preventDefault(); $('#del').click(); }
+  else if(e.key.toLowerCase() === 'r' && cur()){ $('#rot').click(); }
+  else if(e.key.startsWith('Arrow') && cur()){ e.preventDefault(); const o = cur(), d = e.shiftKey ? 10 : 1; if(e.key === 'ArrowLeft') o.x -= d; if(e.key === 'ArrowRight') o.x += d; if(e.key === 'ArrowUp') o.y -= d; if(e.key === 'ArrowDown') o.y += d; commit(); }
+});
+function addObj(type){
+  const T = TYPES[type];
+  counter[type] = (L.objects.filter(o=>o.type === type).length) + 1;
+  const c = stage.getAbsoluteTransform().copy().invert().point({ x: stage.width() / 2, y: stage.height() / 2 });
+  const names = { cabinet:'ตู้ ', shelf:'ชั้นวาง ', table:'โต๊ะ ', stack:'กอง S-', zone:'โซน ', open:'พื้นที่ว่าง ', box:'กล่อง ' };
+  const off = (L.objects.length % 6) * 15;   // วางเยื้องกันนิด ไม่ให้ชิ้นใหม่ทับชิ้นเดิมพอดี
+  const o = { id: uid(), type, x: Math.round(Math.min(Math.max(c.x + off, 0), L.width_cm)), y: Math.round(Math.min(Math.max(c.y + off, 0), L.length_cm)), w:T.w, h:T.h, rot:0, color:T.color,
+    label: type === 'cabinet' ? 'ตู้ ' + String.fromCharCode(64 + counter[type]) : type === 'stack' ? 'กอง S-' + String(counter[type]).padStart(2, '0') : names[type] ? names[type] + counter[type] : (type === 'text' ? 'ข้อความ' : ''),
+    levels: T.levels || 0 };
+  L.objects.push(o); sel = o.id; commit();
+}
+$$('#palette [data-add]').forEach(b=>b.onclick = ()=>addObj(b.dataset.add));
+$('#rot').onclick = ()=>{ const o = cur(); if(!o) return; o.rot = ((o.rot || 0) + 90) % 360; commit(); };
+$('#dup').onclick = ()=>{ const o = cur(); if(!o) return; const n = Object.assign({}, o, { id: uid(), x:o.x + 20, y:o.y + 20 }); L.objects.push(n); sel = n.id; commit(); };
+$('#del').onclick = async ()=>{ const o = cur(); if(!o) return; const n = boxesOn(o).length;
+  if(n && !await confirmBox(`มีกล่องผูกกับ "${o.label}" อยู่ ${n} กล่อง ถ้าลบ กล่องจะไปอยู่ "ยังไม่ได้วาง" (ตำแหน่งตัวหนังสือยังอยู่)`, 'ลบ', true)) return;
+  L.objects = L.objects.filter(x=>x !== o); sel = null; commit(); };
+$('#front').onclick = ()=>{ const o = cur(); if(!o) return; L.objects = L.objects.filter(x=>x !== o).concat([o]); commit(); };
+$('#back').onclick = ()=>{ const o = cur(); if(!o) return; L.objects = [o].concat(L.objects.filter(x=>x !== o)); commit(); };
+
+/* ---------- แผงคุณสมบัติ ---------- */
+function drawProps(){
+  const P = $('#props'), o = cur();
+  if(!o){
+    P.innerHTML = editing ? `<h3>ห้อง ${esc(room.name)}</h3>
+      <div class="f2"><div class="field"><span>กว้าง (cm)</span><input data-rw inputmode="numeric" value="${L.width_cm}"></div><div class="field"><span>ยาว (cm)</span><input data-rl inputmode="numeric" value="${L.length_cm}"></div></div>
+      <p class="small tx2" style="margin:0">เลือกชิ้นจากแถบด้านบนเพื่อวาง แล้วลาก / ยืด / หมุนได้ · ลบด้วยปุ่ม Delete · ย้อนด้วย Ctrl+Z</p>
+      ${L.objects.length ? '' : '<button class="btn block" data-preset style="margin-top:10px">เริ่มจากแบบพื้นฐาน (ผนัง + ประตู + โซน UNSORTED)</button>'}`
+      : `<h3>${esc(room.name)}</h3><p class="small tx2" style="margin:0">${(L.width_cm/100).toFixed(2)} × ${(L.length_cm/100).toFixed(2)} m · ${boxes.length} กล่องในห้อง · ${esc(label(M.room_statuses, room.org_status))}</p>
+      <p class="small tx2">แตะตู้ / ชั้นวาง / โซน บนแปลนเพื่อดูกล่องข้างใน หรือวางกล่องลงไป</p>`;
+    const rw = $('[data-rw]', P), rl = $('[data-rl]', P);
+    if(rw){ const ch = ()=>{ const w = +rw.value, l = +rl.value; if(w >= 50 && l >= 50){ L.width_cm = w; L.length_cm = l; drawGrid(); commit(); } }; rw.onchange = ch; rl.onchange = ch; }
+    const pr = $('[data-preset]', P); if(pr) pr.onclick = preset;
+    return;
+  }
+  const T = TYPES[o.type] || {};
+  const n = boxesOn(o);
+  if(!editing){
+    P.innerHTML = `<h3><span class="dot" style="background:${esc(o.color)}"></span>${esc(o.label || T.name)}</h3><p class="small tx2" style="margin:0">${esc(T.name)} · ${o.w}×${o.h} cm${o.levels ? ' · ' + o.levels + ' ชั้น' : ''}</p>
+      ${T.link ? `<div style="margin-top:8px">${n.length ? n.map(b=>INV.boxChip(M, b)).join(' ') : '<span class="small mute">ยังไม่มีกล่อง</span>'}</div><button class="btn sm" data-show style="margin-top:8px">${ic('box')} ดู / วางกล่อง</button>` : ''}`;
+    const sh = $('[data-show]', P); if(sh) sh.onclick = ()=>showObjBoxes(o);
+    return;
+  }
+  P.innerHTML = `<h3><span class="dot" style="background:${esc(o.color)}"></span>${esc(T.name)}</h3>
+    <div class="field"><span>ชื่อ / ป้าย</span><input data-k="label" value="${esc(o.label||'')}"></div>
+    <div class="f2"><div class="field"><span>กว้าง (cm)</span><input data-k="w" inputmode="numeric" value="${o.w}"></div><div class="field"><span>ลึก/ยาว (cm)</span><input data-k="h" inputmode="numeric" value="${o.h}"></div></div>
+    <div class="f3"><div class="field"><span>X (cm)</span><input data-k="x" inputmode="numeric" value="${o.x}"></div><div class="field"><span>Y (cm)</span><input data-k="y" inputmode="numeric" value="${o.y}"></div><div class="field"><span>หมุน°</span><input data-k="rot" inputmode="numeric" value="${o.rot||0}"></div></div>
+    ${o.type === 'cabinet' || o.type === 'shelf' ? `<div class="field"><span>จำนวนชั้น</span><input data-k="levels" inputmode="numeric" value="${o.levels||0}"></div>` : ''}
+    <div class="f2"><div class="field"><span>สี</span><input type="color" data-k="color" value="${esc(o.color || T.color)}" style="height:40px;padding:2px"></div>
+    <div class="field"><span>&nbsp;</span><label class="small" style="display:flex;gap:6px;align-items:center;min-height:40px"><input type="checkbox" data-lock style="width:auto" ${o.locked ? 'checked' : ''}> ล็อกไม่ให้ขยับ</label></div></div>
+    ${n.length ? `<p class="small tx2">มีกล่องผูกอยู่ ${n.length} กล่อง</p>` : ''}`;
+  $$('[data-k]', P).forEach(i=>i.onchange = ()=>{ const key = i.dataset.k; let v = i.value; if(['w','h','x','y','rot','levels'].includes(key)) v = Math.round(+v || 0); if(key === 'w' || key === 'h') v = Math.max(3, v); o[key] = v; commit(); });
+  $('[data-lock]', P).onchange = e=>{ o.locked = e.target.checked; commit(); };
+}
+function drawList(){
+  $('#objCount').textContent = L ? L.objects.length + ' ชิ้น' : '';
+  if(!L){ $('#olist').innerHTML = ''; return; }
+  $('#olist').innerHTML = L.objects.slice().reverse().map(o=>{ const T = TYPES[o.type] || {}, n = boxesOn(o).length;
+    return `<button class="li ${o.id === sel ? 'on' : ''}" data-o="${o.id}"><span class="dot" style="background:${esc(o.color)}"></span><span class="main"><span class="t">${esc(o.label || T.name)}</span></span><span class="end">${n ? '▣ ' + n : ''}${o.hidden ? ' · ซ่อน' : ''}${o.locked ? ' · 🔒' : ''}</span>
+      ${editing ? `<span class="icon-btn" data-hide="${o.id}" title="ซ่อน/แสดง" role="button">${o.hidden ? '◌' : '●'}</span>` : ''}</button>`; }).join('') || '<div class="empty small">ยังไม่มีชิ้นส่วน</div>';
+  $$('#olist [data-o]').forEach(b=>b.onclick = e=>{
+    const h = e.target.closest('[data-hide]');
+    if(h){ e.stopPropagation(); const o = L.objects.find(x=>x.id === h.dataset.hide); o.hidden = !o.hidden; commit(); return; }
+    select(b.dataset.o);
+    if(!editing){ const o = cur(); if(o && TYPES[o.type] && TYPES[o.type].link) showObjBoxes(o); }
+  });
+}
+function preset(){
+  const W = L.width_cm, H = L.length_cm;
+  L.objects.push(
+    { id:uid(), type:'wall', x:W/2, y:7, w:W, h:15, rot:0, color:'#4a4a4a', label:'' },
+    { id:uid(), type:'wall', x:W/2, y:H-7, w:W, h:15, rot:0, color:'#4a4a4a', label:'' },
+    { id:uid(), type:'wall', x:7, y:H/2, w:H, h:15, rot:90, color:'#4a4a4a', label:'' },
+    { id:uid(), type:'wall', x:W-7, y:H/2, w:H, h:15, rot:90, color:'#4a4a4a', label:'' },
+    { id:uid(), type:'door', x:Math.min(W-60, 120), y:H-12, w:90, h:12, rot:0, color:'#c08a4a', label:'ประตู' },
+    { id:uid(), type:'zone', x:W/2, y:H-130, w:Math.min(240, W-60), h:160, rot:0, color:'#b3462b', label:'UNSORTED' });
+  commit();
+}
+
+/* ---------- กล่องบนแปลน ---------- */
+function showObjBoxes(o){
+  const T = TYPES[o.type] || {};
+  if(!T.link) return;
+  const list = boxesOn(o);
+  const s = sheet({ title:(o.label || T.name) + ' · ' + list.length + ' กล่อง', body:`
+    ${list.length ? `<div class="list">${list.map(b=>`<button class="li" data-c="${esc(b.code)}">${INV.boxTag(M, b)}<span class="main"><span class="t">${esc(b.name||'')}</span><span class="s">${esc(b.zone||'')}${b.stack_name ? ' · กอง ' + esc(b.stack_name) + ' ชั้น ' + (b.stack_level||'?') : ''} · ${b.item_qty} ชิ้น</span></span>${ic('chev')}</button>`).join('')}</div>` : '<div class="empty small">ยังไม่มีกล่องที่นี่</div>'}
+    <button class="btn pri block" data-place style="margin-top:12px">${ic('plus')} วางกล่องที่นี่</button>` });
+  $$('[data-c]', s.el).forEach(b=>b.onclick = ()=>INV.openBox(b.dataset.c));
+  $('[data-place]', s.el).onclick = async ()=>{
+    const b = await INV.pickBox('วางกล่องไหนที่ ' + (o.label || T.name)); if(!b) return;
+    let zone = o.label || T.name;
+    if(o.levels > 1){
+      const lv = await new Promise(res=>{ let ok = false; const q = sheet({ title:'ชั้นที่เท่าไร', body:`<div class="seg">${Array.from({ length:o.levels }, (_, i)=>`<button data-l="${i+1}">ชั้น ${i+1}</button>`).join('')}<button data-l="">ไม่ระบุ</button></div>`, onClose(){ if(!ok) res(null); } });
+        $$('[data-l]', q.el).forEach(x=>x.onclick = ()=>{ ok = true; res(x.dataset.l); q.close(); }); });
+      if(lv === null) return;
+      if(lv) zone += ' › ชั้น ' + lv;
+    }
+    try{
+      const actor = await needActor();
+      const d = await api('/inv/boxes/' + encodeURIComponent(b.code));
+      await api(`/inv/boxes/${b.id}/move`, { body:{ room_id: room.id, zone, plan_obj: o.id, parent_id: null, stack_name: o.type === 'stack' ? (o.label || '') : (d.box.stack_name || ''), stack_level: d.box.stack_level, note:'วางบนแปลน', actor } });
+      toast(b.code + ' → ' + zone, 'ok'); s.close(); await loadBoxes(); drawObjs();
+    }catch(e){ fail(e); }
+  };
+}
+function drawUnplaced(){
+  const ids = new Set((L ? L.objects : []).map(o=>o.id));
+  const un = boxes.filter(b=>!b.parent_id && (!b.plan_obj || !ids.has(b.plan_obj)));
+  $('#unplaced').innerHTML = un.length ? `<p class="mute" style="margin:0 0 6px">${un.length} กล่อง — แตะตู้/โซนบนแปลน แล้วกด "วางกล่องที่นี่"</p>${un.slice(0, 60).map(b=>INV.boxChip(M, b)).join(' ')}${un.length > 60 ? ' …' : ''}` : '<span class="mute">วางครบทุกกล่องแล้ว</span>';
+}
+$('#find').addEventListener('input', ()=>{
+  const q = $('#find').value.trim().toUpperCase(); uiL.find('.hl').forEach(x=>x.destroy());
+  if(q.length < 3){ uiL.batchDraw(); return; }
+  const hits = boxes.filter(b=>b.code.includes(q) || (b.name||'').toUpperCase().includes(q));
+  const objs = new Set(hits.map(b=>b.plan_obj).filter(Boolean));
+  objs.forEach(id=>{ const n = objL.findOne('#' + id); if(n){ const r = n.getClientRect({ relativeTo: uiL });
+    uiL.add(new Konva.Rect({ x:r.x - 5 / k, y:r.y - 5 / k, width:r.width + 10 / k, height:r.height + 10 / k, stroke:'#c0701c', strokeWidth:4 / k, cornerRadius:4 / k, listening:false, name:'hl' })); } });
+  uiL.batchDraw();
+  if(hits.length && !objs.size) toast(`เจอ ${hits.length} กล่อง แต่ยังไม่ได้วางบนแปลน`);
+});
+$('#png').onclick = ()=>{
+  tr.nodes([]); const a = document.createElement('a');
+  a.href = stage.toDataURL({ pixelRatio: 2 }); a.download = `plan-${room.code}-v${baseVersion||0}.png`; a.click(); drawObjs();
+};
+
+/* ---------- โหมด / โหลด / บันทึก ---------- */
+function setEditing(on){
+  editing = on; document.body.classList.toggle('editing', on);
+  $('#modeTag').textContent = on ? 'โหมดแก้ไข · ลาก / ยืด / หมุน · Delete ลบ' : 'โหมดดู · แตะตู้/ชั้น/โซน เพื่อดูกล่อง';
+  stage.draggable(true);
+  drawObjs();
+}
+$('#editBtn').onclick = ()=>{ setEditing(true); undoS = [JSON.stringify(L.objects)]; redoS = []; };
+$('#cancelBtn').onclick = async ()=>{ if(undoS.length > 1 && !await confirmBox('ทิ้งการแก้ไขที่ยังไม่บันทึก?', 'ทิ้ง', true)) return; await loadRoom(room.id); setEditing(false); };
+$('#saveBtn').onclick = async ()=>{
+  try{
+    const actor = await needActor();
+    const note = await INV.promptBox('บันทึกแปลน · หมายเหตุเวอร์ชันนี้ (ไม่บังคับ)', { placeholder:'เช่น ย้ายตู้ B ไปชิดผนัง' });
+    if(note === null) return;
+    const r = await api(`/inv/rooms/${room.id}/layout`, { method:'PUT', body:{ layout: L, actor, note, base_version: baseVersion } });
+    toast('บันทึกเวอร์ชัน ' + r.version + ' แล้ว', 'ok'); baseVersion = r.version; undoS = [JSON.stringify(L.objects)];
+    await meta(true); setEditing(false); loadVersions();
+  }catch(e){ fail(e); }
+};
+window.addEventListener('beforeunload', e=>{ if(editing && undoS.length > 1){ e.preventDefault(); e.returnValue = ''; } });
+
+async function loadBoxes(){ const r = await api('/inv/rooms/' + room.id); boxes = r.boxes; drawUnplaced(); return r; }
+async function loadRoom(id){
+  const r = await api('/inv/rooms/' + id);
+  room = r.room; boxes = r.boxes; baseVersion = room.layout_version || 0;
+  L = Object.assign({ width_cm: room.width_cm || 500, length_cm: room.length_cm || 800, objects: [] }, room.layout || {});
+  if(!Array.isArray(L.objects)) L.objects = [];
+  L.width_cm = L.width_cm || room.width_cm; L.length_cm = L.length_cm || room.length_cm;
+  sel = null; undoS = [JSON.stringify(L.objects)]; redoS = [];
+  $('#ver').textContent = baseVersion ? `เวอร์ชัน ${baseVersion} · ${fmtDate(room.updated_at, true)}` : 'ยังไม่เคยบันทึกแปลน';
+  history.replaceState(null, '', '#room=' + id);
+  fit(); drawUnplaced(); loadVersions();
+}
+async function loadVersions(){
+  try{
+    const r = await api(`/inv/rooms/${room.id}/layouts`);
+    $('#versions').innerHTML = r.data.length ? `<div class="list">${r.data.map(v=>`<button class="li" data-v="${v.id}"><span class="main"><span class="t">v${v.version} · ${esc(v.created_by)}</span><span class="s">${fmtDate(v.created_at, true)}${v.note ? ' · ' + esc(v.note) : ''}</span></span>${v.version === baseVersion ? '<span class="end ok">ปัจจุบัน</span>' : ''}</button>`).join('')}</div>` : '<span class="mute">ยังไม่มี</span>';
+    $$('#versions [data-v]').forEach(b=>b.onclick = async ()=>{
+      if(!await confirmBox('เปิดแปลนเวอร์ชันนี้มาแก้ไข? (ต้องกดบันทึกถึงจะเป็นเวอร์ชันใหม่)', 'เปิด')) return;
+      const d = await api('/inv/layouts/' + b.dataset.v);
+      L = Object.assign({ width_cm: room.width_cm, length_cm: room.length_cm, objects: [] }, d.data.layout);
+      setEditing(true); undoS = ['[]', JSON.stringify(L.objects)]; sel = null; fit();
+    });
+  }catch(e){ $('#versions').textContent = e.message; }
+}
+$('#room').onchange = async ()=>{ if(editing && undoS.length > 1 && !await confirmBox('ทิ้งการแก้ไขที่ยังไม่บันทึก?', 'ทิ้ง', true)){ $('#room').value = room.id; return; } setEditing(false); loadRoom(+$('#room').value).catch(fail); };
+document.addEventListener('inv:changed', ()=>{ if(room) loadBoxes().then(drawObjs).catch(()=>{}); });
+
+(async ()=>{
+  try{
+    M = await meta();
+    const rooms = M.rooms.filter(r=>r.active);
+    $('#room').innerHTML = rooms.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
+    const h = new URLSearchParams(location.hash.slice(1));
+    const rid = +h.get('room') || (rooms[0] || {}).id;
+    if(!rid){ $('#props').innerHTML = '<p>ยังไม่มีห้อง เพิ่มห้องที่หน้า คลังอุปกรณ์ › ตั้งค่า</p>'; return; }
+    $('#room').value = rid;
+    setEditing(false);
+    await loadRoom(rid);
+    const ob = h.get('obj'); if(ob && L.objects.some(o=>o.id === ob)) select(ob);
+  }catch(e){ $('#props').innerHTML = `<h3>${ic('alert')} โหลดไม่ได้</h3><p class="small tx2">${esc(e.message)}</p>`; }
+})();
+window.invPlanEdit = ()=>$('#editBtn').click();
+})();
+</script>
+<script src="feedback.js" defer></script>
+</body>
+</html>

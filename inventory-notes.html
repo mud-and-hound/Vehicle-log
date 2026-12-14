@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>บันทึกระบบคลัง — IT Department</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="inv.css">
+<style>
+html{--ui-max:860px}
+.wrap{max-width:860px}
+h1{font-size:21px;margin:6px 0 4px}
+h2{font-size:16px;margin:26px 0 8px;padding-top:4px;border-top:1px solid var(--line)}
+p,li{font-size:14.5px;line-height:1.7}
+ul,ol{padding-left:20px;margin:6px 0}
+.lead{color:var(--tx2);margin-top:0}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:12px 0}
+.links a{display:block;text-decoration:none;color:inherit}
+.links a b{display:block;font-size:14px}
+.links a span{font-size:12px;color:var(--tx3)}
+td.st{white-space:nowrap;font-weight:600}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;margin:8px 0}
+.flow span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+.flow i{color:var(--tx3);font-style:normal}
+.codebig{font:700 22px var(--mono);letter-spacing:.02em}
+.codebig em{font-style:normal;color:var(--amber)}
+</style>
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>บันทึกระบบคลังอุปกรณ์ IT</h1>
+  <p class="lead">แนวคิด สิ่งที่ตกลงกันแล้ว วิธีใช้ และความคืบหน้า · อัปเดต 11 ธ.ค. 2026</p>
+
+  <div class="links">
+    <a class="card" href="inventory.html"><b>คลังอุปกรณ์ IT</b><span>สแกน QR · ค้นหา · เบิก/ยืม/คืน · รายงาน</span></a>
+    <a class="card" href="inv-board.html"><b>กระดานงาน IT</b><span>ใบงาน · เช็กลิสต์เก็บอุปกรณ์ · S/N</span></a>
+    <a class="card" href="inv-plan.html"><b>แปลนห้อง 2D</b><span>วาดห้อง ตู้ ชั้น โซน · หากล่อง</span></a>
+  </div>
+
+  <h2>ระบบนี้แก้ปัญหาอะไร</h2>
+  <p>อุปกรณ์ที่เก็บกลับมาจากการปิดร้าน ย้ายร้าน หรือ Renovate ถูกใส่กล่องวางรวมกันหลายห้อง หาไม่เจอว่าของอยู่กล่องไหน มีกี่ชิ้น และไม่รู้ S/N
+  ระบบนี้ให้ทุกกล่องมีรหัสกับ QR ทุกชิ้นมีตำแหน่ง และทุกการเคลื่อนไหวมีประวัติ เริ่มใช้ได้ทันทีโดย<b>ไม่ต้องจัดห้องให้เสร็จก่อน</b></p>
+
+  <h2>ลำดับงานตั้งแต่ใบงานจนถึงค้นหาของ</h2>
+  <div class="flow"><span>เปิดใบงาน (กระดานงาน)</span><i>→</i><span>เช็กลิสต์เก็บของที่ร้าน + สแกน/ถ่าย S/N</span><i>→</i><span>เก็บเข้ากล่อง (ได้รหัส + QR)</span><i>→</i><span>วางกล่องบนแปลน / UNSORTED</span><i>→</i><span>ค้นหา · เบิก · ยืม · คืน</span></div>
+  <ol>
+    <li><b>เปิดใบงาน</b> ที่กระดานงาน: ปิดร้าน, ปิดชั่วคราว, รื้อ Booth, Convert, Renovate, Relocation และรับคืนอุปกรณ์ จะได้เช็กลิสต์ 17 รายการให้อัตโนมัติ (J-Net, เครื่องสแกนนิ้ว, เบอร์โทร, EDC, POS, TrueMoney QR, ลิ้นชัก, CCTV, NVR, Server, Switch, UPS, Mouse, Keyboard, I-Beacon, Router, Adapter) และเพิ่ม "อุปกรณ์อื่นๆ" เองได้</li>
+    <li><b>ที่หน้าร้าน</b>: แตะแต่ละแถว ใส่สถานะ (รับคืนแล้ว / ยังไม่ได้รับคืน / ชำรุด / สูญหาย …) จำนวน Adapter V/A แล้วกด <b>สแกน / ถ่ายรูป S/N</b> ถ้าไม่มีเวลาก็บันทึกจำนวนไว้ก่อน แล้วกลับมาเพิ่ม S/N ทีหลังได้</li>
+    <li><b>เก็บเข้ากล่อง</b>: เลือกแถวที่รับคืนแล้ว จะสร้างกล่องใหม่หรือใส่กล่องเดิมก็ได้ ของที่มี S/N แยกเป็นทีละเครื่อง ส่วนที่เหลือรวมเป็นจำนวน และ Adapter แยกเป็นอีกรายการ</li>
+    <li><b>พิมพ์ฉลาก QR</b> แปะกล่อง แล้ววางในห้อง ยังไม่มีที่ก็ใส่โซน <span class="code">UNSORTED</span> ไว้ก่อน</li>
+    <li><b>ค้นหา</b> เช่นพิมพ์ "POS" ระบบบอกว่ามีทั้งหมดกี่เครื่อง อยู่กล่องไหน ห้องไหน ตู้ไหน ชั้นไหน</li>
+  </ol>
+
+  <h2>รหัสกล่อง</h2>
+  <p class="codebig"><em>GD</em>-<span>0012</span>-<em>0501</em></p>
+  <ul>
+    <li><b>แบรนด์</b> (ตัวย่อ) - <b>รหัสสาขา 4 หลัก</b> - <b>เลขกล่อง 4 หลัก</b> ตัวอย่างข้างบนคือกล่องที่ 501 ของสาขา 0012 แบรนด์ GD</li>
+    <li>เลขกล่องรันใหม่แยกตามแบรนด์+สาขา ปล่อยว่างให้ระบบรันให้ หรือใส่เองได้ถ้ากล่องมีเลขเดิมอยู่แล้ว (ห้ามซ้ำ)</li>
+    <li>ของส่วนกลางที่ไม่ผูกสาขาใช้สาขา <span class="code">0000</span> เช่น <span class="code">IT-0000-0001</span></li>
+    <li>ยังไม่รู้ว่าเป็นของแบรนด์ไหนใช้ <span class="code">UN</span> ไปก่อน แล้วค่อยกด "เปลี่ยนแบรนด์/สาขา" ระบบจะออกรหัสใหม่ให้ และรหัสเดิมยังค้นหาเจอ</li>
+    <li>ตัวย่อแบรนด์: GD Dunkin' · ABP Au Bon Pain · FF Funky Fries · GH Greyhound Café · AH Another Hound · BE Beanhound · SH Smileyhound · GO Greyhound Original · MH Mud &amp; Hound · IT ส่วนกลาง · UN ยังไม่ทราบ (เพิ่ม/แก้สีได้ที่ คลังอุปกรณ์ › ตั้งค่า)</li>
+    <li>สีขอบซ้ายของรหัสกล่องคือสีแบรนด์ ใช้ดูด้วยตาได้เร็ว</li>
+  </ul>
+
+  <h2>กล่อง "อยู่ใน" กับ "วางทับ" ไม่เหมือนกัน</h2>
+  <ul>
+    <li><b>อยู่ใน</b> = กล่องเล็กใส่อยู่ในกล่องใหญ่ ย้ายกล่องใหญ่แล้วกล่องเล็กไปด้วย</li>
+    <li><b>วางทับ (กอง)</b> = วางซ้อนกันเฉยๆ ตั้งชื่อกอง เช่น S-01 และชั้นที่ (1 = ล่างสุด) ระบบเตือนถ้ากล่องชำรุด/ไม่แข็งแรงถูกวางทับ</li>
+  </ul>
+
+  <h2>S/N ไม่ต้องพิมพ์เองทุกครั้ง</h2>
+  <ul>
+    <li><b>สแกนบาร์โค้ด/QR</b> ด้วยกล้องมือถือ</li>
+    <li><b>ถ่ายรูปป้าย S/N</b> ระบบอ่านตัวอักษร (OCR) แล้วให้เลือก โดยแสดงตัวที่อ่านไม่ชัดเป็นสีส้ม และไม่เดาตัวที่ไม่แน่ใจ (ใส่ <span class="code">?</span> แล้วต้องแก้ก่อนบันทึก)</li>
+    <li><b>รวมจากหลายรูป</b>: ถ้าบาร์โค้ด/ป้ายขาดๆ หายๆ ใส่ผลอ่านหลายครั้ง ระบบรวมตัวที่ตรงกันให้</li>
+    <li>S/N ซ้ำกับที่มีอยู่แล้ว ระบบเตือนก่อนบันทึก</li>
+  </ul>
+
+  <h2>แปลนห้อง 2D</h2>
+  <p>วาดห้องเองในขนาดจริง (cm) มีผนัง ประตู หน้าต่าง ตู้ ชั้นวาง โต๊ะ กล่อง กองกล่อง พื้นที่ว่าง โซน และข้อความ ลาก ยืด หมุน 90° พิมพ์ขนาดเป็นตัวเลขได้ จับกริด 10 cm ย้อน/ทำซ้ำ ซ่อนบางชิ้น ล็อกชิ้น
+  บันทึกแล้วเป็นเวอร์ชันใหม่ทุกครั้ง (ย้อนไปเปิดเวอร์ชันเก่าได้) ในโหมดดูให้แตะตู้/ชั้น/โซนเพื่อดูกล่องข้างใน หรือกด "วางกล่องที่นี่"</p>
+
+  <h2>สิ่งที่ตกลงกันแล้ว</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>เรื่อง</th><th>ตกลง</th></tr>
+    <tr><td>รูปแบบคลัง</td><td>คลังรวมหลายห้อง (ห้องไอที · ห้อง HR ฝั่งไอที · ตึก SST ชั้น 3) ค้นหาที่เดียวเห็นทุกห้อง</td></tr>
+    <tr><td>มุมมองตำแหน่ง</td><td>Hybrid: ห้อง › ตู้/ชั้น/โซน › กอง › กล่อง › ของในกล่อง</td></tr>
+    <tr><td>การเข้าใช้</td><td>ไม่ต้องล็อกอิน ใครใช้ก็ได้ แต่ทุกรายการต้องเลือกชื่อผู้ทำ (ระบบจำชื่อไว้ในเครื่อง) และเพิ่มชื่ออื่นเองได้</td></tr>
+    <tr><td>ฐานข้อมูล</td><td>MySQL ฐานข้อมูลแยก <span class="code">it_inventory</span> ไม่ปนกับข้อมูลรถ ระบบรถยังใช้ได้ปกติแม้คลังมีปัญหา</td></tr>
+    <tr><td>ประวัติ</td><td>ทุกการรับ/เบิก/ยืม/คืน/ย้าย/แก้ไข เก็บถาวร ลบไม่ได้ ยอดคงเหลือห้ามติดลบ</td></tr>
+    <tr><td>ข้อมูลจากกระดานไวท์บอร์ด</td><td>ลงเป็นใบงานตัวอย่าง (ป้าย "กระดาน") ให้ทีมตรวจสอบแล้วแก้เป็นข้อมูลจริง</td></tr>
+  </table></div>
+
+  <h2>ความคืบหน้า</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>ส่วน</th><th>สถานะ</th></tr>
+    <tr><td>A · หน้าบันทึกนี้ในเมนู ☰</td><td class="st ok">เสร็จ</td></tr>
+    <tr><td>B · ห้อง กล่อง ของในกล่อง ค้นหา QR ประวัติกล่อง UNSORTED ยืม–คืน</td><td class="st ok">เสร็จ</td></tr>
+    <tr><td>C · ใบงาน + เช็กลิสต์ + S/N (สแกน/OCR/รวมรูป) · แปลน 2D · รายงาน CSV</td><td class="st ok">เสร็จ</td></tr>
+    <tr><td>รูปห้องแบบตีกรอบ (Photo Annotation) · Before/After</td><td class="st wait">ยังไม่ทำ</td></tr>
+    <tr><td>รายงาน PDF · สิทธิ์ผู้ใช้ · มุมมอง 3D</td><td class="st wait">ยังไม่ทำ</td></tr>
+  </table></div>
+
+  <h2>ใช้บนมือถือ</h2>
+  <ul>
+    <li>ปุ่ม QR ลอยมุมขวาล่างในหน้าคลัง: สแกนฉลากแล้วเปิดกล่องทันที</li>
+    <li>ปุ่มลัดหน้าแรก: สแกน QR · ค้นหา · รับเข้า · เบิก/ยืม · ย้ายกล่อง · S/N · กล่องใหม่ · กระดานงาน · แปลน</li>
+    <li>กล้องใช้ได้เมื่อเปิดเว็บผ่าน https และอนุญาตกล้องในเบราว์เซอร์</li>
+  </ul>
+</div>
+<script src="feedback.js" defer></script>
+</body>
+</html>
