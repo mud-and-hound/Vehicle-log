@@ -463,7 +463,7 @@ async function renderQR(el, text, size=96){
 function labelHtml(m, box, loc){
   const b = brandOf(m, box.brand);
   return `<div class="label"><div class="t"><span>IT INVENTORY</span><span style="color:${esc(b.color)}">■ ${esc(b.name)}</span></div>
-    <div class="qrq" data-qr="${esc(box.code)}"></div><div><div class="id">${esc(box.code)}</div><div class="ln">${esc(box.name||'')}${box.name?'<br>':''}${esc(loc||'')}</div>
+    <div class="qrq" data-qr="${esc(box.code)}"></div><div><div class="id" style="--n:${String(box.code||'').length || 1}">${esc(box.code)}</div><div class="ln">${esc(box.name||'')}${box.name?'<br>':''}${esc(loc||'')}</div>
     <div class="how">สแกนที่ เมนู ☰ › คลังอุปกรณ์ IT › ติดตามกล่อง</div></div></div>`;
 }
 async function printLabels(boxes, scale=1){
@@ -474,8 +474,9 @@ async function printLabels(boxes, scale=1){
     // QR บนกระดาษ 32 มม. + ขอบขาวรอบ QR ≥ 4 มม. (quiet zone) — เล็กกว่านี้กล้องมือถืออ่านยาก
     st.textContent = `#invPrint{display:none}@media print{@page{margin:8mm}body.inv-printing>*:not(#invPrint){display:none!important}body.inv-printing #invPrint{display:flex!important;flex-wrap:wrap;gap:6mm;padding:0}
       #invPrint .label{break-inside:avoid;page-break-inside:avoid;width:92mm;max-width:none;grid-template-columns:40mm 1fr;padding:3mm;gap:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      /* ช่องข้อความกว้างราว 42 มม. ตัว mono กว้าง 0.6em → ย่อรหัสยาว (เช่น GD-HQ9999-0001) ให้อยู่ในกรอบ */
       #invPrint .qrq{padding:4mm;background:#fff}#invPrint .qrq img,#invPrint .qrq canvas{width:32mm!important;height:32mm!important}
-      #invPrint .id{font-size:16pt}#invPrint .ln{font-size:9pt}#invPrint .how{font-size:7pt}}`;
+      #invPrint .id{font-size:min(16pt, calc(64mm / var(--n,12)))}#invPrint .ln{font-size:9pt}#invPrint .how{font-size:7pt}}`;
     document.head.appendChild(st); }
   area.innerHTML = boxes.map(b=>`<div style="zoom:${scale}">${labelHtml(m, b, b.location)}</div>`).join('');
   await Promise.all($$('[data-qr]', area).map(el=>renderQR(el, qrText(el.dataset.qr), 120)));
