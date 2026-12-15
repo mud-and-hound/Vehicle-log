@@ -10,17 +10,35 @@
 <style>
 .hero{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
 .hero h1{margin:0;font-size:19px;font-weight:600;flex:1}
-.searchbar{display:flex;gap:8px;position:sticky;top:56px;z-index:5;background:var(--ink);padding:6px 0}
-.searchbar input{font-size:16px}
-.room-card{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit}
-.room-card:hover{border-color:var(--tx3)}
-.tot{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
-.tot:last-child{border-bottom:none}
-.tot .q{font:700 20px var(--mono);min-width:48px;text-align:right}
-.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.filters select{width:auto;min-width:120px;padding:8px 10px;font-size:14px}
-.swatch{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);padding:0;cursor:pointer}
-.brand-logo{height:26px;width:auto;max-width:70px;object-fit:contain}
+/* แท็บใหญ่ 3 อัน */
+.mtabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.mtabs button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--tx2);font:inherit;cursor:pointer;transition:background .15s,border-color .15s}
+.mtabs button svg{width:24px;height:24px}
+.mtabs button b{font-size:14.5px;font-weight:600;color:var(--tx)}
+.mtabs button small{font-size:11.5px;color:var(--tx3);text-align:center;line-height:1.3}
+.mtabs button.on{border-color:var(--tx);background:var(--tx);color:#fff}
+.mtabs button.on b,.mtabs button.on small{color:#fff}
+@media (max-width:420px){ .mtabs button small{display:none} }
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.bar input{flex:1;min-width:170px;font-size:16px}
+/* รายการใบงาน */
+.wolist{display:flex;flex-direction:column;gap:8px}
+.woc{display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;text-align:left;padding:10px 12px 10px 0;background:#fff;border:1px solid var(--line);border-radius:12px;font:inherit;color:inherit;cursor:pointer;overflow:hidden}
+.woc:hover{border-color:var(--tx3)}
+.woc .bb{grid-row:1/3;align-self:stretch;background:var(--b,#999);margin:-10px 0}
+.woc .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.woc .s{font-size:12.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:2}
+.woc .e{grid-row:1/3;grid-column:3;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12.5px;white-space:nowrap}
+.woc.done{opacity:.6}
+.more{display:block;margin:10px auto 0}
+/* ปุ่มสแกนใหญ่ */
+.bigscan{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:22px 16px;border:none;border-radius:16px;background:var(--tx);color:#fff;font:600 18px var(--sans,inherit);cursor:pointer;margin-bottom:12px}
+.bigscan svg{width:30px;height:30px}
+/* ห้อง */
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}
+.roomc{display:flex;flex-direction:column;gap:8px}
+.roomc h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}
+.roomc .acts{display:flex;gap:6px;flex-wrap:wrap}
 .db-off{max-width:640px;margin:30px auto}
 </style>
 <script src="ui.js"></script>
@@ -32,378 +50,192 @@
     <button class="actor-chip" id="actor"></button>
   </div>
 
-  <div class="tabs" id="tabs" role="tablist">
-    <button data-t="home" class="on">ภาพรวม</button>
-    <button data-t="search">ค้นหา</button>
-    <button data-t="boxes">กล่องทั้งหมด</button>
-    <button data-t="loans">ยืม–คืน</button>
-    <button data-t="history">ประวัติ</button>
-    <button data-t="reports">รายงาน</button>
-    <button data-t="settings">ตั้งค่า</button>
+  <div class="mtabs" id="tabs" role="tablist">
+    <button data-t="wo" class="on" role="tab"><span data-i="doc"></span><b>ใบงาน</b><small>สร้าง / ดูใบงาน</small></button>
+    <button data-t="box" role="tab"><span data-i="qr"></span><b>ติดตามกล่อง</b><small>สแกน QR / หารหัสกล่อง</small></button>
+    <button data-t="room" role="tab"><span data-i="map"></span><b>ห้อง</b><small>ปรับแต่งโครงสร้างห้อง</small></button>
   </div>
 
-  <!-- ภาพรวม -->
-  <section data-p="home">
-    <div class="sec-title">ทำอะไรดี<span class="grow"></span></div>
-    <div class="qa" id="qa"></div>
-    <div id="homeBody"><div class="loading">กำลังโหลด…</div></div>
-  </section>
-
-  <!-- ค้นหา -->
-  <section data-p="search" class="hidden">
-    <div class="searchbar"><input id="q" type="search" placeholder="ค้นหา: POS, Adapter, S/N, รหัสกล่อง, สาขา" autocomplete="off">
-      <button class="btn" id="qScan" title="สแกน QR / บาร์โค้ด"></button></div>
-    <div id="searchOut"><div class="empty"><b>พิมพ์ชื่อของที่ต้องการหา</b>เช่น "POS" จะบอกว่ามีกี่เครื่อง อยู่กล่องไหน ห้องไหน ตู้ไหน</div></div>
-  </section>
-
-  <!-- กล่องทั้งหมด -->
-  <section data-p="boxes" class="hidden">
-    <div class="filters">
-      <input id="bq" type="search" placeholder="รหัส / ชื่อ / ของข้างใน" style="flex:1;min-width:180px">
-      <select id="bRoom"><option value="">ทุกห้อง</option></select>
-      <select id="bBrand"><option value="">ทุกแบรนด์</option></select>
-      <select id="bOrg"><option value="">ทุกสถานะ</option></select>
+  <!-- ใบงาน -->
+  <section data-p="wo">
+    <div class="bar">
+      <input id="woQ" type="search" placeholder="ค้นหา สาขา / รหัส / เลขใบงาน" autocomplete="off">
+      <button class="btn pri" id="woNew">+ สร้างใบงาน</button>
     </div>
-    <div class="row" style="margin-bottom:8px"><span class="small tx2 grow" id="bCount"></span>
-      <button class="btn sm" id="bPrint">พิมพ์ฉลากที่แสดง</button><button class="btn sm pri" id="bNew">+ กล่องใหม่</button></div>
+    <div class="seg" id="woSeg" style="margin-bottom:10px"><button data-s="open" class="on">ยังไม่เสร็จ</button><button data-s="pending">ยังเก็บของไม่ครบ</button><button data-s="all">ทั้งหมด</button></div>
+    <div id="woList"><div class="loading">กำลังโหลด…</div></div>
+  </section>
+
+  <!-- ติดตามกล่อง -->
+  <section data-p="box" hidden>
+    <button class="bigscan" id="scanBtn"><span data-i="qr"></span>สแกน QR กล่อง</button>
+    <div class="bar">
+      <input id="boxQ" type="search" placeholder="หรือพิมพ์รหัสกล่อง / ชื่อ / ของข้างใน" autocomplete="off">
+      <button class="btn" id="boxNew">+ กล่องใหม่</button>
+    </div>
     <div id="boxList"></div>
   </section>
 
-  <!-- ยืม–คืน -->
-  <section data-p="loans" class="hidden">
-    <div class="row" style="margin-bottom:8px"><div class="seg grow" id="loanSeg"><button data-o="1" class="on">ยังไม่คืน</button><button data-o="0">ทั้งหมด</button></div>
-      <button class="btn sm pri" id="loanNew">+ บันทึกยืม (ของนอกกล่อง)</button></div>
-    <div id="loanList"></div>
-  </section>
-
-  <!-- ประวัติ -->
-  <section data-p="history" class="hidden">
-    <p class="small tx2" style="margin-top:4px">ทุกการรับ / เบิก / ยืม / ย้าย / แก้ไข ถูกเก็บไว้ ลบไม่ได้</p>
-    <div id="histList"></div>
-  </section>
-
-  <!-- รายงาน -->
-  <section data-p="reports" class="hidden">
-    <p class="small tx2" style="margin-top:4px">ดาวน์โหลดเป็นไฟล์ CSV เปิดด้วย Excel ได้ทันที</p>
-    <div class="grid g3" id="reportGrid"></div>
-  </section>
-
-  <!-- ตั้งค่า -->
-  <section data-p="settings" class="hidden">
-    <div class="sec-title">แบรนด์ (ตัวย่อหน้ารหัสกล่อง + สีกล่อง)<span class="grow"></span><button class="btn sm" id="brandNew">+ แบรนด์</button></div>
-    <div class="list" id="brandList"></div>
-    <div class="sec-title">ทีม (รายชื่อผู้ทำรายการ)<span class="grow"></span><button class="btn sm" id="personNew">+ ชื่อ</button></div>
-    <div class="seg" id="peopleList"></div>
-    <div class="sec-title">ห้องเก็บของ<span class="grow"></span><button class="btn sm" id="roomNew">+ ห้อง</button></div>
-    <div class="list" id="roomList"></div>
-    <div class="sec-title">เกี่ยวกับระบบ<span class="grow"></span></div>
-    <div class="card small tx2" id="aboutBox">รหัสกล่อง = แบรนด์-รหัสสาขา 4 หลัก-เลขกล่อง 4 หลัก เช่น <span class="code">GD-0012-0501</span> · ของส่วนกลางใช้สาขา 0000 · ยังไม่รู้แบรนด์ใช้ <span class="code">UN</span> แล้วค่อยเปลี่ยนทีหลัง (รหัสเดิมยังค้นหาเจอ) · <a href="inventory-notes.html">อ่านบันทึกระบบ</a></div>
+  <!-- ห้อง -->
+  <section data-p="room" hidden>
+    <p class="small tx2" style="margin:0 0 10px">กด "ปรับแต่งห้อง" เพื่อวาดผนัง ตู้ ชั้นวาง โซน ตามขนาดจริง · "ดูแปลน" เพื่อดูว่ากล่องอยู่ตรงไหน</p>
+    <div class="rooms" id="roomList"><div class="loading">กำลังโหลด…</div></div>
+    <button class="btn" id="roomNew" style="margin-top:12px">+ เพิ่มห้อง</button>
   </section>
 </div>
 
-<button class="fab" id="fab" aria-label="สแกน QR กล่อง"></button>
-
 <script src="inv-common.js"></script>
 <script src="inv-box.js"></script>
+<script src="inv-wo.js"></script>
 <script>
 (function(){
 'use strict';
-const { esc, $, $$, ic, api, meta, brandOf, boxChip, label, fmtDate, toast, fail, sheet, needActor } = INV;
-let M = null, curTab = 'home';
-const KIND = INV.KIND;
-
-$('#qScan').innerHTML = ic('qr');
-$('#fab').innerHTML = ic('qr');
+const { esc, $, $$, ic, api, meta, brandOf, label, toast, fail, sheet } = INV;
+let M = null, tab = 'wo';
 INV.mountActorChip($('#actor'));
+$$('[data-i]').forEach(x=>x.outerHTML = ic(x.dataset.i));
+
+function dbOff(e){
+  return `<div class="card db-off"><h3>${ic('alert')} ระบบคลังยังใช้งานไม่ได้</h3><p class="small tx2" style="margin:0">${esc(e.message)}</p></div>`;
+}
 
 /* ---------- แท็บ ---------- */
 function setTab(t, push=true){
-  curTab = t;
-  $$('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.t === t));
-  $$('section[data-p]').forEach(s=>s.classList.toggle('hidden', s.dataset.p !== t));
-  if(push && !location.hash.startsWith('#box=')) history.replaceState(null, '', t === 'home' ? location.pathname : '#' + t);
-  ({ home:loadHome, search:()=>setTimeout(()=>$('#q').focus(), 50), boxes:loadBoxes, loans:loadLoans, history:loadHistory, reports:drawReports, settings:loadSettings }[t] || (()=>{}))();
+  tab = t;
+  $$('#tabs button').forEach(b=>{ const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $$('section[data-p]').forEach(s=>s.hidden = s.dataset.p !== t);
+  if(push) history.replaceState(null, '', t === 'wo' ? location.pathname : '#' + t);
+  ({ wo:loadWO, box:loadBoxes, room:loadRooms })[t]();
 }
 $$('#tabs button').forEach(b=>b.onclick = ()=>setTab(b.dataset.t));
-window.invSetTab = setTab;
 
-/* ---------- ปุ่มลัด ---------- */
+/* ---------- ใบงาน ---------- */
+let WO = [], woSeg = 'open', woShow = 40;
+async function loadWO(){
+  try{ WO = (await api('/inv/wo')).data; drawWO(); }
+  catch(e){ $('#woList').innerHTML = dbOff(e); }
+}
+function drawWO(){
+  const q = $('#woQ').value.trim().toLowerCase();
+  const DONE = INV.WO_DONE;
+  const rows = WO.filter(w=>{
+    if(woSeg === 'open' && DONE.includes(w.status)) return false;
+    if(woSeg === 'pending' && !(w.checklist && !DONE.includes(w.status) && (w.checklist.pending + w.checklist.unset) > 0)) return false;
+    if(q && !(w.wo_no + ' ' + INV.shopCode(w) + ' ' + w.shop_id + ' ' + w.shop_name + ' ' + w.title + ' ' + (w.owner||'')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const el = $('#woList');
+  if(!rows.length){ el.innerHTML = `<div class="empty"><b>${q ? 'ไม่พบใบงาน' : 'ยังไม่มีใบงาน'}</b>กด "+ สร้างใบงาน"</div>`; return; }
+  const sd = INV.shortDate;
+  el.innerHTML = `<div class="wolist">${rows.slice(0, woShow).map(w=>{
+    const left = w.checklist ? w.checklist.pending + w.checklist.unset : 0;
+    const date = w.close_date ? 'Close ' + sd(w.close_date) : w.open_date ? 'Open ' + sd(w.open_date) : w.set_date ? 'Set ' + sd(w.set_date) : '';
+    return `<button type="button" class="woc ${INV.WO_DONE.includes(w.status) ? 'done' : ''}" data-wo="${w.id}" style="--b:${esc(brandOf(M, w.brand).color)}">
+      <span class="bb"></span>
+      <span class="t"><span class="code">${esc(INV.shopCode(w))}</span> ${esc(w.shop_name || w.title)}</span>
+      <span class="s">${esc(label(M.job_types, w.job_type))}${date ? ' · ' + date : ''}${w.owner ? ' · ' + esc(w.owner) : ''}${w.source === 'board-mock' ? ' · ตัวอย่าง' : ''}</span>
+      <span class="e"><span class="st-${w.status}">${esc(label(M.wo_statuses, w.status))}</span>${w.checklist ? `<span class="${left ? 'wait' : 'ok'}">${left ? 'ค้าง ' + left : 'ของครบ'}</span>` : ''}</span>
+    </button>`; }).join('')}</div>
+    ${rows.length > woShow ? `<button class="btn more" data-more>แสดงเพิ่ม (${rows.length - woShow})</button>` : ''}
+    <p class="tiny mute" style="text-align:center;margin-top:8px">${rows.length} ใบงาน</p>`;
+  $$('[data-wo]', el).forEach(x=>x.onclick = ()=>INV.openWO(+x.dataset.wo, loadWO));
+  const mo = $('[data-more]', el); if(mo) mo.onclick = ()=>{ woShow += 40; drawWO(); };
+}
+$$('#woSeg button').forEach(b=>b.onclick = ()=>{ woSeg = b.dataset.s; woShow = 40; $$('#woSeg button').forEach(x=>x.classList.toggle('on', x === b)); drawWO(); });
+let wt = 0; $('#woQ').addEventListener('input', ()=>{ clearTimeout(wt); wt = setTimeout(()=>{ woShow = 40; drawWO(); }, 200); });
+async function newWO(){ const id = await INV.woForm(); if(id){ await loadWO(); INV.openWO(id, loadWO); } }
+$('#woNew').onclick = newWO;
+
+/* ---------- ติดตามกล่อง ---------- */
 async function scanBox(){
-  const v = await INV.scanCode({ title:'สแกน QR กล่อง / บาร์โค้ด' });
+  if(tab !== 'box') setTab('box');
+  const v = await INV.scanCode({ title:'สแกน QR กล่อง', qrOnly:true });
   if(!v) return;
   const code = INV.codeFromScan(v);
   try{ await api('/inv/boxes/' + encodeURIComponent(code)); INV.openBox(code); }
-  catch(e){ setTab('search'); $('#q').value = code; doSearch(); }
+  catch(e){ $('#boxQ').value = code; loadBoxes(); toast('ไม่พบกล่องรหัส ' + code + ' — ลองค้นหาด้านล่าง', 'bad'); }
 }
-async function pickThen(title, fn){ const b = await INV.pickBox(title); if(b){ const d = await api('/inv/boxes/' + encodeURIComponent(b.code)); fn(d.box); } }
-async function snFind(){
-  const r = await INV.snInput({ title:'ค้นหาด้วย S/N' });
-  if(!r || !r.serial) return;
-  setTab('search'); $('#q').value = r.serial; doSearch();
-}
-async function newBox(){ const r = await INV.boxForm(); if(r){ INV.openBox(r.code); } }
-const QA = [
-  { t:'สแกน QR กล่อง', i:'qr', f:scanBox },
-  { t:'ค้นหาของ', i:'search', f:()=>setTab('search') },
-  { t:'รับเข้า / ใส่ของลงกล่อง', i:'in', f:()=>pickThen('รับของเข้ากล่องไหน', async b=>{ if(await INV.itemForm(b)) INV.openBox(b.code); }) },
-  { t:'เบิก / ยืม ออก', i:'out', f:()=>pickThen('เบิกจากกล่องไหน', b=>INV.openBox(b.code)) },
-  { t:'ย้ายกล่อง', i:'move', f:()=>pickThen('ย้ายกล่องไหน', async b=>{ if(await INV.moveBox(b)) loadHome(); }) },
-  { t:'สแกน / ถ่าย S/N', i:'sn', f:snFind },
-  { t:'กล่องใหม่', i:'plus', f:newBox },
-  { t:'กระดานงาน (ใบงาน)', i:'board', f:()=>location.href = 'inv-board.html' },
-  { t:'แปลนห้อง 2D', i:'map', f:()=>location.href = 'inv-plan.html' },
-  { t:'รวม S/N จากหลายรูป', i:'layer', f:()=>INV.snMergeTool() },
-  { t:'ยืม–คืน', i:'hand', f:()=>setTab('loans') },
-  { t:'รายงาน', i:'download', f:()=>setTab('reports') },
-];
-$('#qa').innerHTML = QA.map((q, i)=>`<button data-i="${i}">${ic(q.i)}<span>${esc(q.t)}</span></button>`).join('');
-$$('#qa button').forEach(b=>b.onclick = ()=>QA[+b.dataset.i].f());
-$('#fab').onclick = scanBox;
-$('#qScan').onclick = async ()=>{ const v = await INV.scanCode({ title:'สแกน QR / บาร์โค้ด' }); if(v){ $('#q').value = INV.codeFromScan(v); doSearch(); } };
-
-/* ---------- ภาพรวม ---------- */
-async function loadHome(){
-  const el = $('#homeBody');
-  try{
-    const s = await api('/inv/summary');
-    el.innerHTML = `
-      <div class="sec-title">ตัวเลขวันนี้<span class="grow"></span></div>
-      <div class="grid g4">
-        <button class="stat" data-go="boxes"><div class="v">${s.boxes}</div><div class="l">กล่องทั้งหมด</div></button>
-        <button class="stat" data-go="boxes" data-org="unorganized"><div class="v bad">${s.by_org.unorganized||0}</div><div class="l">ยังไม่ได้จัด</div></button>
-        <button class="stat" data-go="search"><div class="v">${s.item_qty}</div><div class="l">ของในกล่อง (ชิ้น)</div></button>
-        <button class="stat" data-go="loans"><div class="v wait">${s.loans_open}</div><div class="l">ยืมยังไม่คืน</div></button>
-        <a class="stat" href="inv-board.html" style="text-decoration:none;color:inherit"><div class="v">${s.wo_open}</div><div class="l">ใบงานที่ยังเปิด</div></a>
-        <a class="stat" href="inv-board.html#pending" style="text-decoration:none;color:inherit"><div class="v wait">${s.wo_checklist_pending}</div><div class="l">ใบงานที่ยังเก็บของไม่ครบ</div></a>
-        <button class="stat" data-nosn><div class="v ${s.items_no_sn ? 'wait' : ''}">${s.items_no_sn}</div><div class="l">อุปกรณ์หลักที่ยังไม่มี S/N</div></button>
-      </div>
-      <div class="sec-title">ห้องเก็บของ<span class="grow"></span></div>
-      <div class="grid g3">${s.rooms.map(r=>`<a class="card room-card" href="inv-plan.html#room=${r.id}"><b>${esc(r.name)}</b>
-        <span class="small tx2">${r.boxes} กล่อง · ${esc(label(M.room_statuses, r.org_status))}</span><span class="small" style="color:var(--amber)">${ic('map')} เปิดแปลน</span></a>`).join('')}</div>
-      <div class="sec-title">ล่าสุด<span class="grow"></span><button class="btn sm ghost" data-go="history">ดูทั้งหมด</button></div>
-      ${histHtml(s.recent)}`;
-    $$('[data-go]', el).forEach(b=>b.onclick = ()=>{ if(b.dataset.org) $('#bOrg').value = b.dataset.org; setTab(b.dataset.go); });
-    const ns = $('[data-nosn]', el); if(ns) ns.onclick = showNoSn;
-    bindBoxChips(el);
-  }catch(e){ el.innerHTML = dbOff(e); }
-}
-function dbOff(e){
-  return `<div class="card db-off"><h3>${ic('alert')} ระบบคลังยังใช้งานไม่ได้</h3><p class="small tx2" style="margin:0">${esc(e.message)}</p>
-    <p class="small tx2">ถ้าขึ้นว่า "ฐานข้อมูลคลังยังไม่พร้อม" = ยังไม่ได้สร้างฐานข้อมูล it_inventory ใน phpMyAdmin หรือยังไม่ได้รีสตาร์ทเซิร์ฟเวอร์ (ระบบบันทึกรถยังใช้งานได้ปกติ)</p></div>`;
-}
-async function showNoSn(){
-  const r = await api('/inv/report/items');
-  const cats = ['POS Equipment','Payment Equipment','Security & CCTV','Computer & Server'];
-  const rows = r.data.filter(i=>!i.serial_no && cats.includes(i.category));
-  const s = sheet({ title:'ยังไม่มี S/N · ' + rows.length + ' รายการ', body: rows.length ? `<p class="small tx2" style="margin-top:0">แตะกล่องเพื่อเปิด แล้วแตะรายการ → "ใส่ S/N" (สแกน / ถ่ายรูป / พิมพ์)</p><div class="list">${rows.map(i=>`<div class="li"><span class="main"><span class="t">${esc(i.name)} × ${i.qty}</span><span class="s">${esc(i.location)}</span></span><button class="boxchip" style="--b:${esc(brandOf(M, i.box.split('-')[0]).color)}" data-box="${esc(i.box)}">${esc(i.box)}</button></div>`).join('')}</div>` : '<div class="empty"><b>ครบแล้ว</b></div>' });
-  bindBoxChips(s.body);
-}
-function bindBoxChips(el){ $$('.boxchip[data-box]', el).forEach(b=>b.onclick = e=>{ e.stopPropagation(); INV.openBox(b.dataset.box); }); }
-function histHtml(rows){
-  if(!rows.length) return '<div class="empty small">ยังไม่มีรายการ</div>';
-  return `<div class="list">${rows.map(h=>`<div class="li"><span class="main"><span class="t">${esc(KIND[h.kind]||h.kind)} ${esc(h.item_name||'')}${h.qty != null && h.item_name ? ' × ' + h.qty : ''}${h.person ? ' · ' + esc(h.person) : ''}</span>
-    <span class="s">${fmtDate(h.ts, true)} · ${esc(h.actor)}${h.from_text || h.to_text ? ' · ' + esc(h.from_text||'') + (h.from_text && h.to_text ? ' → ' : '') + esc(h.to_text||'') : ''}${h.note ? ' · ' + esc(h.note) : ''}</span></span>
-    ${h.box_code ? `<span class="end">${boxChip(M, { brand: h.box_code.split('-')[0], code: h.box_code })}</span>` : ''}</div>`).join('')}</div>`;
-}
-
-/* ---------- ค้นหา ---------- */
-let sT = 0, sSeq = 0;
-$('#q').addEventListener('input', ()=>{ clearTimeout(sT); sT = setTimeout(doSearch, 280); });
-async function doSearch(){
-  const q = $('#q').value.trim(), out = $('#searchOut'), my = ++sSeq;
-  if(!q){ out.innerHTML = '<div class="empty"><b>พิมพ์ชื่อของที่ต้องการหา</b></div>'; return; }
-  out.innerHTML = '<div class="loading">กำลังค้นหา…</div>';
-  try{
-    const r = await api('/inv/search?q=' + encodeURIComponent(q));
-    if(my !== sSeq) return;
-    const n = r.items.length + r.boxes.length + r.work_orders.length + r.loans.length;
-    if(!n){ out.innerHTML = `<div class="empty"><b>ไม่พบ "${esc(q)}"</b>ลองคำอื่น หรือสแกน QR ที่กล่อง</div>`; return; }
-    out.innerHTML = `
-      ${r.totals.length ? `<div class="sec-title">รวมจำนวน<span class="grow"></span></div><div class="card" style="padding:0">${r.totals.map(t=>`<div class="tot"><span class="q">${t.qty}</span><span class="grow"><b>${esc(t.name)}</b><div class="small tx2">อยู่ ${t.boxes.length} กล่อง</div></span></div>`).join('')}</div>` : ''}
-      ${r.items.length ? `<div class="sec-title">อุปกรณ์ · อยู่ที่ไหน<span class="grow"></span></div>
-        <div class="tbl-wrap"><table><thead><tr><th>อุปกรณ์</th><th class="n">จำนวน</th><th>ตำแหน่ง</th><th>กล่อง</th></tr></thead><tbody>
-        ${r.items.map(i=>`<tr ${i.qty ? '' : 'style="opacity:.5"'}><td>${esc(i.name)}${i.serial_no ? `<div class="tiny mono tx2">S/N ${esc(i.serial_no)}</div>` : ''}</td><td class="n"><b>${i.qty}</b> ${esc(i.unit)}</td><td class="small">${esc(i.location)}</td><td>${boxChip(M, { brand:i.brand, code:i.box_code })}</td></tr>`).join('')}
-        </tbody></table></div>` : ''}
-      ${r.boxes.length ? `<div class="sec-title">กล่อง<span class="grow"></span></div><div class="list">${r.boxes.map(boxLi).join('')}</div>` : ''}
-      ${r.loans.length ? `<div class="sec-title">กำลังถูกยืม<span class="grow"></span></div><div class="list">${r.loans.map(l=>`<div class="li"><span class="main"><span class="t">${esc(l.item_name)} × ${l.qty}</span><span class="s">${esc(l.borrower)} · ${fmtDate(l.out_at)}</span></span></div>`).join('')}</div>` : ''}
-      ${r.work_orders.length ? `<div class="sec-title">ใบงาน<span class="grow"></span></div><div class="list">${r.work_orders.map(w=>`<a class="li" href="inv-board.html#wo=${w.id}"><span class="main"><span class="t">${esc(w.wo_no)} · ${esc(w.brand)}${esc(w.shop_id||'')} ${esc(w.shop_name||w.title)}</span><span class="s">${esc(label(M.job_types, w.job_type))} · ${esc(label(M.wo_statuses, w.status))}</span></span>${ic('chev')}</a>`).join('')}</div>` : ''}`;
-    bindBoxChips(out); bindBoxLi(out);
-  }catch(e){ out.innerHTML = dbOff(e); }
-}
-function boxLi(b){
-  return `<button class="li" data-open="${esc(b.code)}">${INV.boxTag(M, b)}<span class="main"><span class="t">${esc(b.name || label(M.box_statuses, b.box_status))}</span><span class="s">${esc(b.location)}</span></span>
-    <span class="end">${b.item_qty != null ? b.item_qty + ' ชิ้น<br>' : ''}<span class="small ${b.org_status==='organized'?'ok':b.org_status==='processing'?'wait':'bad'}">${esc(label(M.org_statuses, b.org_status))}</span></span></button>`;
-}
-function bindBoxLi(el){ $$('[data-open]', el).forEach(b=>b.onclick = ()=>INV.openBox(b.dataset.open)); }
-
-/* ---------- กล่องทั้งหมด ---------- */
-let lastBoxes = [], bT = 0;
+$('#scanBtn').onclick = scanBox;
+let bt = 0, bSeq = 0;
 async function loadBoxes(){
-  const el = $('#boxList');
-  el.innerHTML = '<div class="loading">กำลังโหลด…</div>';
+  const el = $('#boxList'), q = $('#boxQ').value.trim(), my = ++bSeq;
+  if(!el.innerHTML) el.innerHTML = '<div class="loading">กำลังโหลด…</div>';
   try{
-    const p = new URLSearchParams({ q: $('#bq').value.trim(), room_id: $('#bRoom').value, brand: $('#bBrand').value, org: $('#bOrg').value });
-    for(const [k, v] of [...p]) if(!v) p.delete(k);
-    const r = await api('/inv/boxes?' + p);
-    lastBoxes = r.data;
-    $('#bCount').textContent = `${r.data.length} กล่อง`;
-    el.innerHTML = r.data.length ? `<div class="list">${r.data.map(boxLi).join('')}</div>` : '<div class="empty"><b>ยังไม่มีกล่อง</b>กด "+ กล่องใหม่" หรือสร้างจากใบงาน (เก็บของเข้ากล่อง)</div>';
-    bindBoxLi(el);
+    const r = await api('/inv/boxes?limit=60' + (q ? '&q=' + encodeURIComponent(q) : ''));
+    if(my !== bSeq) return;
+    el.innerHTML = r.data.length ? `<div class="sec-title">${q ? 'ผลการค้นหา' : 'กล่องล่าสุด'} · ${r.data.length}<span class="grow"></span></div><div class="list">${r.data.map(b=>`<button class="li" data-open="${esc(b.code)}">${INV.boxTag(M, b)}<span class="main"><span class="t">${esc(b.name || '-')}</span><span class="s">${ic('map')} ${esc(b.location)}</span></span><span class="end">${b.item_qty} ชิ้น</span></button>`).join('')}</div>`
+      : `<div class="empty"><b>${q ? 'ไม่พบกล่อง "' + esc(q) + '"' : 'ยังไม่มีกล่อง'}</b>${q ? 'ลองพิมพ์รหัสบางส่วน เช่น 0012' : 'กล่องจะถูกสร้างตอนกด "เก็บเข้ากล่อง" ในใบงาน หรือกด "+ กล่องใหม่"'}</div>`;
+    $$('[data-open]', el).forEach(x=>x.onclick = ()=>INV.openBox(x.dataset.open));
   }catch(e){ el.innerHTML = dbOff(e); }
 }
-$('#bq').addEventListener('input', ()=>{ clearTimeout(bT); bT = setTimeout(loadBoxes, 280); });
-['#bRoom','#bBrand','#bOrg'].forEach(s=>$(s).onchange = loadBoxes);
-$('#bNew').onclick = newBox;
-$('#bPrint').onclick = ()=>{ if(!lastBoxes.length) return toast('ไม่มีกล่อง'); if(lastBoxes.length > 60 && !confirm(`พิมพ์ ${lastBoxes.length} ฉลาก?`)) return; INV.printLabels(lastBoxes); };
+$('#boxQ').addEventListener('input', ()=>{ clearTimeout(bt); bt = setTimeout(loadBoxes, 250); });
+$('#boxNew').onclick = async ()=>{ const r = await INV.boxForm(); if(r){ loadBoxes(); INV.openBox(r.code); } };
 
-/* ---------- ยืม–คืน ---------- */
-let loanOpen = 1;
-$$('#loanSeg button').forEach(b=>b.onclick = ()=>{ loanOpen = +b.dataset.o; $$('#loanSeg button').forEach(x=>x.classList.toggle('on', x === b)); loadLoans(); });
-async function loadLoans(){
-  const el = $('#loanList');
-  el.innerHTML = '<div class="loading">กำลังโหลด…</div>';
+/* ---------- ห้อง ---------- */
+async function loadRooms(){
+  const el = $('#roomList');
   try{
-    const r = await api('/inv/loans?open=' + loanOpen);
-    const today = INV.today();
-    el.innerHTML = r.data.length ? `<div class="list">${r.data.map(l=>{
-      const late = !l.returned_at && l.due_date && String(l.due_date).slice(0,10) < today;
-      return `<div class="li"><span class="main"><span class="t">${esc(l.item_name)} × ${l.qty}${l.serial_no ? ` <span class="tiny mono tx2">${esc(l.serial_no)}</span>` : ''}</span>
-        <span class="s">${ic('user')} ${esc(l.borrower)} · ยืม ${fmtDate(l.out_at)}${l.due_date ? ` · <span class="${late?'bad':''}">กำหนดคืน ${fmtDate(l.due_date)}${late?' (เลยกำหนด)':''}</span>` : ''}${l.returned_at ? ` · <span class="ok">คืนแล้ว ${fmtDate(l.returned_at)} (${esc(l.returned_by||'')})</span>` : ''}${l.note ? ' · ' + esc(l.note) : ''}</span></span>
-        ${l.box_code ? boxChip(M, { brand:l.box_code.split('-')[0], code:l.box_code }) : ''}
-        ${l.returned_at ? '' : `<button class="btn sm pri" data-ret="${l.id}">รับคืน</button>`}</div>`; }).join('')}</div>`
-      : `<div class="empty"><b>${loanOpen ? 'ไม่มีของที่ยืมค้าง' : 'ยังไม่มีประวัติการยืม'}</b>ยืมของในกล่อง: เปิดกล่อง → แตะรายการ → "ยืม"</div>`;
-    bindBoxChips(el);
-    $$('[data-ret]', el).forEach(b=>b.onclick = async ()=>{ try{ const actor = await needActor(); await api(`/inv/loans/${b.dataset.ret}/return`, { body:{ actor } }); toast('รับคืนแล้ว', 'ok'); loadLoans(); }catch(e){ fail(e); } });
+    M = await meta(true);
+    const sum = await api('/inv/summary');
+    const cnt = Object.fromEntries(sum.rooms.map(r=>[r.id, r.boxes]));
+    const rooms = M.rooms.filter(r=>r.active);
+    el.innerHTML = rooms.length ? rooms.map(r=>`<div class="card roomc">
+      <h3>${ic('map')} ${esc(r.name)}</h3>
+      <div class="small tx2">${(r.width_cm/100).toFixed(1)} × ${(r.length_cm/100).toFixed(1)} ม. · ${cnt[r.id] || 0} กล่อง · ${esc(label(M.room_statuses, r.org_status))}</div>
+      <div class="acts">
+        <a class="btn pri" href="inv-plan.html#room=${r.id}&edit=1">${ic('edit')} ปรับแต่งห้อง</a>
+        <a class="btn" href="inv-plan.html#room=${r.id}">ดูแปลน</a>
+        <button class="btn" data-r="${r.id}">ชื่อ / ขนาด</button>
+      </div></div>`).join('') : '<div class="empty"><b>ยังไม่มีห้อง</b>กด "+ เพิ่มห้อง"</div>';
+    $$('[data-r]', el).forEach(x=>x.onclick = ()=>roomForm(M.rooms.find(r=>r.id === +x.dataset.r)));
   }catch(e){ el.innerHTML = dbOff(e); }
-}
-$('#loanNew').onclick = ()=>{
-  const s = sheet({ title:'บันทึกยืม (ของที่ไม่ได้อยู่ในกล่อง)', body:`
-    <div class="field"><span>ของที่ยืม</span><input data-n placeholder="เช่น Adapter NB Dell Type-C"></div>
-    <div class="f2"><div class="field"><span>จำนวน</span><input data-q inputmode="numeric" value="1"></div><div class="field"><span>กำหนดคืน</span><input data-d type="date"></div></div>
-    <div class="field"><span>ผู้ยืม</span><button class="btn" data-who style="justify-content:flex-start">เลือกชื่อ</button></div>
-    <div class="field"><span>S/N (ถ้ามี)</span><input data-sn></div>
-    <div class="field"><span>หมายเหตุ</span><input data-note></div>
-    <p class="tiny mute">ถ้าของอยู่ในกล่อง ให้ยืมจากหน้าต่างกล่อง ยอดในกล่องจะลดให้อัตโนมัติ</p>`,
-    foot:`<button class="btn" data-x2>ยกเลิก</button><button class="btn pri" data-y>บันทึก</button>` });
-  let who = '';
-  $('[data-who]', s.el).onclick = async ()=>{ const n = await INV.pickPerson('ใครยืม'); if(n){ who = n; $('[data-who]', s.el).textContent = n; } };
-  $('[data-x2]', s.el).onclick = ()=>s.close();
-  $('[data-y]', s.el).onclick = async ()=>{
-    try{
-      const actor = await needActor();
-      if(!who) return toast('เลือกผู้ยืมก่อน', 'bad');
-      await api('/inv/loans', { body:{ item_name: $('[data-n]', s.el).value.trim(), qty: +$('[data-q]', s.el).value || 1, borrower: who, actor,
-        due_date: $('[data-d]', s.el).value, serial_no: $('[data-sn]', s.el).value.trim(), note: $('[data-note]', s.el).value.trim() } });
-      toast('บันทึกแล้ว', 'ok'); s.close(); loadLoans();
-    }catch(e){ fail(e); }
-  };
-};
-
-/* ---------- ประวัติ ---------- */
-async function loadHistory(){
-  const el = $('#histList');
-  el.innerHTML = '<div class="loading">กำลังโหลด…</div>';
-  try{ const r = await api('/inv/transactions?limit=300'); el.innerHTML = histHtml(r.data); bindBoxChips(el); }
-  catch(e){ el.innerHTML = dbOff(e); }
-}
-
-/* ---------- รายงาน ---------- */
-const REPORTS = [
-  { k:'items', t:'ของคงเหลือทั้งหมด', d:'ทุกชิ้นในทุกกล่อง พร้อมตำแหน่ง S/N Adapter' },
-  { k:'boxes', t:'รายชื่อกล่อง', d:'รหัส สภาพ สถานะ ตำแหน่ง จำนวนของ' },
-  { k:'loans', t:'ของที่ยืมยังไม่คืน', d:'ใครยืม อะไร ตั้งแต่เมื่อไร' },
-  { k:'history', t:'ประวัติการเคลื่อนไหว', d:'รับ เบิก ยืม คืน ย้าย (5,000 รายการล่าสุด)' },
-  { k:'checklist', t:'เช็กลิสต์เก็บอุปกรณ์จากใบงาน', d:'ของที่ต้องเก็บกลับ รับแล้ว / ค้าง / S/N' },
-  { k:'work_orders', t:'ใบงานทั้งหมด', d:'กระดานงาน: เปิด ปิด ย้าย ปรับปรุง' },
-];
-function drawReports(){
-  $('#reportGrid').innerHTML = REPORTS.map(r=>`<button class="card" data-r="${r.k}" style="text-align:left"><h3>${ic('download')} ${esc(r.t)}</h3><div class="small tx2">${esc(r.d)}</div></button>`).join('');
-  $$('[data-r]', $('#reportGrid')).forEach(b=>b.onclick = async ()=>{
-    try{
-      const r = await api('/inv/report/' + b.dataset.r);
-      const rows = r.data.map(x=>{ const o = {}; for(const k in x){ o[k] = Array.isArray(x[k]) ? x[k].join(' ') : x[k]; } return o; });
-      INV.downloadCsv(`it-inventory-${b.dataset.r}-${INV.today()}.csv`, rows);
-    }catch(e){ fail(e); }
-  });
-}
-
-/* ---------- ตั้งค่า ---------- */
-async function loadSettings(){
-  M = await meta(true);
-  $('#brandList').innerHTML = M.brands.map(b=>`<button class="li" data-b="${esc(b.code)}">
-    <span class="swatch" style="background:${esc(b.color)};display:inline-block;width:28px;height:28px"></span>
-    <span class="main"><span class="t"><span class="code">${esc(b.code)}</span> · ${esc(b.name)}</span><span class="s">${b.branch_group ? 'สาขากลุ่ม ' + esc(b.branch_group) : 'ไม่ผูกสาขา'}${b.active ? '' : ' · ปิดใช้งาน'}</span></span>
-    ${b.logo ? `<img class="brand-logo" src="${esc(b.logo)}" alt="" onerror="this.remove()">` : ''}</button>`).join('');
-  $$('#brandList [data-b]').forEach(x=>x.onclick = ()=>brandForm(M.brands.find(b=>b.code === x.dataset.b)));
-  $('#peopleList').innerHTML = M.people.map(p=>`<button data-p="${p.id}" class="${p.active ? 'on' : ''}" title="แตะเพื่อเปิด/ปิด">${esc(p.name)}</button>`).join('');
-  $$('#peopleList [data-p]').forEach(x=>x.onclick = async ()=>{
-    const p = M.people.find(y=>y.id === +x.dataset.p);
-    try{ await api('/inv/people/' + p.id, { method:'PUT', body:{ name: p.name, active: !p.active } }); toast(p.active ? 'ซ่อนชื่อ ' + p.name : 'ใช้ชื่อ ' + p.name + ' อีกครั้ง'); loadSettings(); }catch(e){ fail(e); }
-  });
-  $('#roomList').innerHTML = M.rooms.map(r=>`<button class="li" data-r="${r.id}"><span class="main"><span class="t">${esc(r.name)} <span class="code tx2 small">${esc(r.code)}</span></span>
-    <span class="s">${r.width_cm}×${r.length_cm} cm · ${esc(label(M.room_statuses, r.org_status))}${r.active ? '' : ' · ปิดใช้งาน'}</span></span>${ic('edit')}</button>`).join('');
-  $$('#roomList [data-r]').forEach(x=>x.onclick = ()=>roomForm(M.rooms.find(r=>r.id === +x.dataset.r)));
-}
-function brandForm(b){
-  b = b || { code:'', name:'', branch_group:'', color:'#888888', logo:'', active:1 };
-  const groups = ['', 'GD', 'GHC', 'ABP', 'FF'];
-  const s = sheet({ title: b.code ? 'แบรนด์ ' + b.code : 'เพิ่มแบรนด์', body:`
-    <div class="f2"><div class="field"><span>ตัวย่อ (ใช้ในรหัสกล่อง)</span><input data-c value="${esc(b.code)}" ${b.code ? 'readonly' : ''} maxlength="8" style="text-transform:uppercase"></div>
-    <div class="field"><span>ชื่อแบรนด์</span><input data-n value="${esc(b.name)}"></div></div>
-    <div class="f2"><div class="field"><span>สีกล่อง</span><div class="row nw"><input type="color" class="swatch" data-col value="${esc(b.color)}"><input data-hex value="${esc(b.color)}" class="mono"></div></div>
-    <div class="field"><span>เลือกสาขาจากกลุ่ม</span><select data-g>${groups.map(g=>`<option value="${g}" ${g === (b.branch_group||'') ? 'selected' : ''}>${g || 'ไม่ผูกสาขา'}</option>`).join('')}</select></div></div>
-    <div class="field"><span>โลโก้ (ไฟล์ในเว็บ)</span><input data-l value="${esc(b.logo||'')}" placeholder="assets/brands/XX.png"></div>
-    <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-a style="width:auto" ${b.active ? 'checked' : ''}> ใช้งาน</label>`,
-    foot:`<button class="btn" data-x2>ยกเลิก</button><button class="btn pri" data-y>บันทึก</button>` });
-  const col = $('[data-col]', s.el), hex = $('[data-hex]', s.el);
-  col.oninput = ()=>hex.value = col.value; hex.oninput = ()=>{ if(/^#[0-9a-f]{6}$/i.test(hex.value)) col.value = hex.value; };
-  $('[data-x2]', s.el).onclick = ()=>s.close();
-  $('[data-y]', s.el).onclick = async ()=>{
-    try{ await api('/inv/brands', { body:{ code: $('[data-c]', s.el).value, name: $('[data-n]', s.el).value, color: hex.value.trim(), branch_group: $('[data-g]', s.el).value, logo: $('[data-l]', s.el).value.trim(), active: $('[data-a]', s.el).checked } });
-      toast('บันทึกแล้ว', 'ok'); s.close(); loadSettings(); }catch(e){ fail(e); }
-  };
 }
 function roomForm(r){
   r = r || { code:'', name:'', note:'', org_status:'unorganized', width_cm:500, length_cm:800, active:1 };
   const s = sheet({ title: r.id ? 'ห้อง ' + r.name : 'เพิ่มห้อง', body:`
-    <div class="f2"><div class="field"><span>รหัสห้อง</span><input data-c value="${esc(r.code)}" placeholder="เช่น IT"></div><div class="field"><span>ชื่อห้อง</span><input data-n value="${esc(r.name)}"></div></div>
-    <div class="f2"><div class="field"><span>กว้าง (cm)</span><input data-w inputmode="numeric" value="${r.width_cm}"></div><div class="field"><span>ยาว (cm)</span><input data-l inputmode="numeric" value="${r.length_cm}"></div></div>
+    <div class="field"><span>ชื่อห้อง</span><input data-n value="${esc(r.name)}" placeholder="เช่น ห้องไอที"></div>
+    <div class="f2"><div class="field"><span>กว้าง (ซม.)</span><input data-w inputmode="numeric" value="${r.width_cm}"></div><div class="field"><span>ยาว (ซม.)</span><input data-l inputmode="numeric" value="${r.length_cm}"></div></div>
     <div class="field"><span>สถานะห้อง</span><select data-s>${M.room_statuses.map(x=>`<option value="${x.key}" ${x.key === r.org_status ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
     <div class="field"><span>หมายเหตุ</span><input data-note value="${esc(r.note||'')}"></div>
-    <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-a style="width:auto" ${r.active ? 'checked' : ''}> ใช้งาน</label>
-    ${r.id ? `<p class="small"><a href="inv-plan.html#room=${r.id}">ออกแบบแปลนห้องนี้ ›</a></p>` : ''}`,
-    foot:`<button class="btn" data-x2>ยกเลิก</button><button class="btn pri" data-y>บันทึก</button>` });
+    ${r.id ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-a style="width:auto" ${r.active ? 'checked' : ''}> ใช้งาน (เอาออกเพื่อซ่อนห้องนี้)</label>` : ''}`,
+    foot:`<button class="btn" data-x2>ยกเลิก</button><button class="btn pri" data-y>${r.id ? 'บันทึก' : 'เพิ่มห้อง'}</button>` });
   $('[data-x2]', s.el).onclick = ()=>s.close();
   $('[data-y]', s.el).onclick = async ()=>{
-    const body = { code: $('[data-c]', s.el).value.trim(), name: $('[data-n]', s.el).value.trim(), width_cm: +$('[data-w]', s.el).value || 500, length_cm: +$('[data-l]', s.el).value || 800,
-      org_status: $('[data-s]', s.el).value, note: $('[data-note]', s.el).value.trim(), active: $('[data-a]', s.el).checked };
-    try{ await api('/inv/rooms' + (r.id ? '/' + r.id : ''), { method: r.id ? 'PUT' : 'POST', body }); toast('บันทึกแล้ว', 'ok'); s.close(); loadSettings(); }catch(e){ fail(e); }
+    const a = $('[data-a]', s.el);
+    const body = { code: r.code || '', name: $('[data-n]', s.el).value.trim(), width_cm: +$('[data-w]', s.el).value || 500, length_cm: +$('[data-l]', s.el).value || 800,
+      org_status: $('[data-s]', s.el).value, note: $('[data-note]', s.el).value.trim(), active: a ? a.checked : true };
+    if(!body.name) return toast('ใส่ชื่อห้อง', 'bad');
+    try{
+      const res = await api('/inv/rooms' + (r.id ? '/' + r.id : ''), { method: r.id ? 'PUT' : 'POST', body });
+      toast('บันทึกแล้ว', 'ok'); s.close();
+      if(!r.id && res.id){ location.href = `inv-plan.html#room=${res.id}&edit=1`; return; }   // ห้องใหม่ → ไปวาดแปลนต่อเลย
+      loadRooms();
+    }catch(e){ fail(e); }
   };
 }
-$('#brandNew').onclick = ()=>brandForm();
 $('#roomNew').onclick = ()=>roomForm();
-$('#personNew').onclick = async ()=>{ const n = await INV.promptBox('ชื่อที่จะเพิ่มในทีม'); if(!n) return; try{ await api('/inv/people', { body:{ name:n } }); loadSettings(); }catch(e){ fail(e); } };
 
 /* ---------- เริ่ม ---------- */
-document.addEventListener('inv:changed', ()=>{ if(curTab === 'home') loadHome(); else if(curTab === 'boxes') loadBoxes(); else if(curTab === 'search') doSearch(); else if(curTab === 'loans') loadLoans(); });
+document.addEventListener('inv:changed', ()=>{ if(tab === 'box') loadBoxes(); else if(tab === 'room') loadRooms(); });
 function fromHash(){
   const h = location.hash.slice(1);
-  if(h.startsWith('box=')){ INV.openBox(decodeURIComponent(h.slice(4))); return; }
-  if(h.startsWith('q=')){ setTab('search', false); $('#q').value = decodeURIComponent(h.slice(2)); doSearch(); return; }
-  if(['search','boxes','loans','history','reports','settings'].includes(h)) setTab(h, false);
+  if(h.startsWith('box=')){ setTab('box', false); INV.openBox(INV.codeFromScan('#' + h)); return true; }   // ลิงก์จากฉลาก QR รุ่นเก่า
+  if(h.startsWith('wo=')){ INV.openWO(+h.slice(3), loadWO); return true; }
+  if(h === 'box' || h === 'room'){ setTab(h, false); return true; }
+  return false;
 }
-window.addEventListener('hashchange', fromHash);
 (async ()=>{
   try{
     M = await meta();
-    $('#bRoom').innerHTML += M.rooms.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
-    $('#bBrand').innerHTML += M.brands.map(b=>`<option value="${esc(b.code)}">${esc(b.code)} · ${esc(b.name)}</option>`).join('');
-    $('#bOrg').innerHTML += M.org_statuses.map(o=>`<option value="${o.key}">${esc(o.name)}</option>`).join('');
-    loadHome(); fromHash();
-  }catch(e){ $('#homeBody').innerHTML = dbOff(e); }
+    const h = location.hash.slice(1);
+    if(!(h === 'box' || h === 'room' || h.startsWith('box='))) loadWO();
+    fromHash();
+  }catch(e){ $('#woList').innerHTML = dbOff(e); }
 })();
-// ปุ่มทางลัดในเมนู ☰
-window.invScan = scanBox; window.invNewBox = newBox; window.invSnFind = snFind;
+// ทางลัดในเมนู ☰
+window.invNewWO = ()=>{ setTab('wo'); newWO(); };
+window.invScan = scanBox;
+window.invRooms = ()=>setTab('room');
 })();
 </script>
 <script src="feedback.js" defer></script>

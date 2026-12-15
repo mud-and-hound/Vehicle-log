@@ -411,11 +411,12 @@ document.addEventListener('inv:changed', ()=>{ if(room) loadBoxes().then(drawObj
     $('#room').innerHTML = rooms.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
     const h = new URLSearchParams(location.hash.slice(1));
     const rid = +h.get('room') || (rooms[0] || {}).id;
-    if(!rid){ $('#props').innerHTML = '<p>ยังไม่มีห้อง เพิ่มห้องที่หน้า คลังอุปกรณ์ › ตั้งค่า</p>'; return; }
+    if(!rid){ $('#props').innerHTML = '<p>ยังไม่มีห้อง เพิ่มห้องที่หน้า คลังอุปกรณ์ IT › แท็บ ห้อง</p>'; return; }
     $('#room').value = rid;
     setEditing(false);
     await loadRoom(rid);
     const ob = h.get('obj'); if(ob && L.objects.some(o=>o.id === ob)) select(ob);
+    if(h.get('edit') === '1') $('#editBtn').click();   // มาจากปุ่ม "ปรับแต่งห้อง" ในหน้าคลัง
   }catch(e){ $('#props').innerHTML = `<h3>${ic('alert')} โหลดไม่ได้</h3><p class="small tx2">${esc(e.message)}</p>`; }
 })();
 window.invPlanEdit = ()=>$('#editBtn').click();

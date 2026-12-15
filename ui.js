@@ -20,10 +20,7 @@ const PAGES = [
   { file:'vehicle-log-v3.html',   name:'บันทึกการใช้รถ',      icon:'car',   desc:'ทริปสด · กรอกย้อนหลัง · ปฏิทิน' },
   { file:'vehicle-report.html',   name:'สรุปการใช้รถรายปี',   icon:'chart', desc:'กี่กิโล · มากสุด/น้อยสุด · ตรวจข้อมูล' },
   { file:'branches-manager.html', name:'จัดการข้อมูลสาขา',    icon:'shop',  desc:'เพิ่ม / แก้ไข / ลบ รายชื่อสาขา' },
-  { file:'inventory.html',        name:'คลังอุปกรณ์ IT',      icon:'box',   desc:'กล่อง · ค้นหาของ · QR · เบิก / ยืม / คืน' },
-  { file:'inv-board.html',        name:'กระดานงาน IT',       icon:'board', desc:'ใบงานเปิด/ปิดร้าน · เช็กลิสต์เก็บอุปกรณ์ · S/N' },
-  { file:'inv-plan.html',         name:'แปลนห้อง 2D',         icon:'plan',  desc:'ออกแบบห้องเก็บของ · ตู้ ชั้น โซน · หากล่อง' },
-  { file:'inventory-notes.html',  name:'บันทึกระบบคลัง',      icon:'note',  desc:'แนวคิด · ขั้นตอน · ความคืบหน้า' },
+  { file:'inventory.html',        name:'คลังอุปกรณ์ IT',      icon:'box',   desc:'ใบงาน · ติดตามกล่อง · ห้อง' },
 ];
 // ทางลัดของแต่ละหน้า: เรียกฟังก์ชันที่หน้านั้นมีอยู่แล้ว (ถ้าหน้านั้นไม่มีฟังก์ชันนั้น ปุ่มจะไม่โชว์)
 const SHORTCUTS = {
@@ -40,14 +37,9 @@ const SHORTCUTS = {
     { label:'เพิ่มสาขาใหม่', icon:'plus', fn:'openAdd' },
   ],
   'inventory.html': [
-    { label:'สแกน QR กล่อง',     icon:'qr',     fn:'invScan' },
-    { label:'สร้างกล่องใหม่',      icon:'plus',   fn:'invNewBox' },
-    { label:'ค้นหาด้วย S/N',      icon:'search', fn:'invSnFind' },
-  ],
-  'inv-board.html': [
-    { label:'เปิดใบงาน',       icon:'plus',   fn:'invNewWO' },
-    { label:'ค้นหารหัสกล่อง',   icon:'search', fn:'invFindBox' },
-    { label:'สแกน QR',         icon:'qr',     fn:'invScanBox' },
+    { label:'สร้างใบงาน',       icon:'plus',   fn:'invNewWO' },
+    { label:'สแกน QR กล่อง',    icon:'qr',     fn:'invScan' },
+    { label:'ปรับแต่งห้อง',      icon:'plan',   fn:'invRooms' },
   ],
   'inv-plan.html': [
     { label:'แก้ไขแปลน', icon:'pencil', fn:'invPlanEdit' },

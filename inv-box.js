@@ -71,12 +71,16 @@ async function pickBox(title='เลือกกล่อง', { exclude=null } 
       }catch(e){ l.innerHTML = `<div class="empty small">${esc(e.message)}</div>`; }
     };
     q.addEventListener('input', ()=>{ clearTimeout(t); t = setTimeout(draw, 250); });
-    $('[data-scan]', s.el).onclick = async ()=>{ const v = await INV.scanCode({ title:'สแกน QR กล่อง' }); if(v){ q.value = codeFromScan(v); draw(); } };
+    $('[data-scan]', s.el).onclick = async ()=>{ const v = await INV.scanCode({ title:'สแกน QR กล่อง', qrOnly:true }); if(v){ q.value = codeFromScan(v); draw(); } };
     draw();
   });
 }
 INV.pickBox = pickBox;
-function codeFromScan(v){ const m = String(v).match(/#box=([^&\s]+)/); return m ? decodeURIComponent(m[1]) : String(v).trim().toUpperCase(); }
+function codeFromScan(v){
+  const t = String(v || '').trim();
+  const m = t.match(/[#?&]box=([^&\s#]+)/);
+  return (m ? decodeURIComponent(m[1]) : t).replace(/\s+/g, '').toUpperCase();
+}
 INV.codeFromScan = codeFromScan;
 
 /* ---------- สร้างกล่อง ---------- */
@@ -333,6 +337,46 @@ async function itemActions(box, it, refresh){
 }
 INV.itemActions = itemActions;
 
+/* ---------- เลือก 1 ตัวเลือกจากรายการ (เมนู "อื่นๆ") ---------- */
+function choose(title, opts){
+  return new Promise(res=>{
+    let done = false;
+    const s = sheet({ title, body:`<div class="list">${opts.map(o=>`<button class="li${o.danger ? ' danger' : ''}" data-k="${esc(o.k)}" ${o.off ? 'disabled style="opacity:.45"' : ''}>${ic(o.i || 'chev')}<span class="main"><span class="t">${esc(o.t)}</span>${o.s ? `<span class="s">${esc(o.s)}</span>` : ''}</span></button>`).join('')}</div>`,
+      onClose(){ if(!done) res(null); } });
+    $$('[data-k]', s.el).forEach(b=>b.onclick = ()=>{ done = true; res(b.dataset.k); s.close(); });
+  });
+}
+INV.choose = choose;
+
+/* ---------- ดูของ 1 รายการ: รูป + ข้อมูล (แตะรายการในกล่อง) ---------- */
+async function itemView(box, it, refresh){
+  const photos = [it.photo].filter(Boolean);
+  const s = sheet({ title: it.name, body:`
+    ${photos.length ? `<div class="gallery one">${photos.map(u=>`<img src="${esc(INV.photoUrl(u))}" data-ph="${esc(u)}" alt="รูป ${esc(it.name)}">`).join('')}</div>`
+      : `<div class="nophoto">${ic('img')}<span>ยังไม่มีรูป · กดปุ่ม "รูป" ด้านล่างเพื่อถ่ายเพิ่ม</span></div>`}
+    <dl class="kv" style="margin-top:12px">
+      <dt>จำนวน</dt><dd><b>${it.qty}</b> ${esc(it.unit || '')}</dd>
+      <dt>S/N</dt><dd>${it.serial_no ? `<span class="code">${esc(it.serial_no)}</span>` : '<span class="mute">ยังไม่มี</span>'}</dd>
+      ${it.category ? `<dt>หมวด</dt><dd>${esc(it.category)}</dd>` : ''}
+      ${it.adapter_v ? `<dt>Adapter</dt><dd>${esc(it.adapter_v)}V${it.adapter_a ? ' ' + esc(it.adapter_a) + 'A' : ''}</dd>` : ''}
+      <dt>อยู่ที่</dt><dd><span class="code">${esc(box.code)}</span> · ${esc(box.location || '')}</dd>
+      ${it.note ? `<dt>หมายเหตุ</dt><dd>${esc(it.note)}</dd>` : ''}
+    </dl>`,
+    foot:`<button class="btn" data-more>อื่นๆ…</button><button class="btn" data-photo>${ic('cam')} รูป</button><button class="btn pri" data-edit>${ic('edit')} แก้ไข</button>` });
+  $$('[data-ph]', s.el).forEach(x=>x.onclick = ()=>INV.viewPhoto(x.dataset.ph));
+  $('[data-photo]', s.el).onclick = async ()=>{
+    try{
+      const f = await INV.pickFile({ capture:true }); if(!f) return;
+      const url = await INV.uploadFile(f); const actor = await needActor();
+      await api('/inv/items/' + it.id, { method:'PUT', body:{ photo:url, actor } });
+      toast('บันทึกรูปแล้ว', 'ok'); s.close(); refresh && refresh();
+    }catch(e){ fail(e); }
+  };
+  $('[data-edit]', s.el).onclick = async ()=>{ s.close(); if(await itemForm(box, it)) refresh && refresh(); };
+  $('[data-more]', s.el).onclick = ()=>{ s.close(); itemActions(box, it, refresh); };
+}
+INV.itemView = itemView;
+
 /* ---------- หน้าต่างกล่อง ---------- */
 async function openBox(code){
   const m = await meta();
@@ -359,17 +403,15 @@ async function openBox(code){
             <span class="tag">${esc(label(m.box_statuses, b.box_status))}</span>
           </div>
         </div>
-        <div data-qr style="flex:none" class="hide-m"></div>
+        <div data-qr style="flex:none"></div>
       </div>
       <div class="warn info" style="margin-top:10px">${ic('map')}<span><b>ตำแหน่ง:</b> ${esc(b.location)}${d.room ? ` · <a href="inv-plan.html#room=${d.room.id}${b.plan_obj ? '&obj=' + encodeURIComponent(b.plan_obj) : ''}">ดูบนแปลน</a>` : ''}</span></div>
       ${weakBelow.length ? `<div class="warn">${ic('alert')}<span><b>${weakBelow.map(x=>esc(x.code)).join(', ')} สภาพไม่แข็งแรง/ชำรุด</b> แต่มีกล่องวางทับอยู่ ควรย้ายขึ้นบนสุดหรือแยกกอง ห้ามวางของหนักเพิ่ม · รับน้ำหนัก: ยังไม่ได้ประเมิน</span></div>` : ''}
       <div class="row" style="margin:10px 0">
         <button class="btn pri" data-a="add">${ic('plus')} เพิ่มของ</button>
-        <button class="btn" data-a="move">${ic('move')} ย้ายกล่อง</button>
-        <button class="btn" data-a="print">${ic('print')} พิมพ์ฉลาก</button>
-        <button class="btn" data-a="edit">${ic('edit')} แก้ไขกล่อง</button>
-        <button class="btn" data-a="relabel">${ic('qr')} เปลี่ยนแบรนด์/สาขา</button>
-        <button class="btn danger" data-a="del" ${total || d.children.length ? 'disabled' : ''}>${ic('trash')} ลบกล่อง</button>
+        <button class="btn" data-a="move">${ic('move')} ย้ายที่</button>
+        <button class="btn" data-a="print">${ic('print')} พิมพ์ QR</button>
+        <button class="btn" data-a="more">อื่นๆ…</button>
       </div>
       ${d.parent || d.children.length || d.stack.length ? `<div class="card" style="margin-bottom:10px">
         ${d.parent ? `<div class="small">อยู่ภายใน ${INV.boxChip(m, d.parent)} (ย้ายตามกล่องแม่)</div>` : ''}
@@ -382,23 +424,32 @@ async function openBox(code){
           <span class="end"><b style="font-size:16px;color:var(--tx)">${i.qty}</b> ${esc(i.unit)}</span></button>`).join('')}</div>`
         : `<div class="warn info">${ic('box')}<span>ยังไม่ได้เปิดตรวจของข้างใน (Pending Inspection) กด "เพิ่มของ" เมื่อเปิดกล่องแล้ว</span></div>`}
       ${d.loans.length ? `<div class="sec-title">กำลังถูกยืม<span class="grow"></span></div><div class="list">${d.loans.map(l=>`<div class="li"><span class="main"><span class="t">${esc(l.item_name)} × ${l.qty}</span><span class="s">${esc(l.borrower)} · ตั้งแต่ ${fmtDate(l.out_at)}${l.due_date ? ' · คืน ' + fmtDate(l.due_date) : ''}</span></span><button class="btn sm" data-ret="${l.id}">รับคืน</button></div>`).join('')}</div>` : ''}
-      ${(b.photos||[]).length || true ? `<div class="sec-title">รูปกล่อง<span class="grow"></span><button class="btn sm" data-a="photo">${ic('cam')} เพิ่มรูป</button></div><div class="photo-thumbs">${(b.photos||[]).map(u=>`<img src="${esc(INV.photoUrl(u))}" data-ph="${esc(u)}" alt="">`).join('') || '<span class="small mute">ยังไม่มีรูป</span>'}</div>` : ''}
-      ${d.wo ? `<div class="sec-title">ที่มา<span class="grow"></span></div><a class="li card" href="inv-board.html#wo=${d.wo.id}" style="text-decoration:none">${ic('doc')}<span class="main"><span class="t">${esc(d.wo.wo_no)} · ${esc(d.wo.shop_name)}</span><span class="s">${esc(label(m.job_types, d.wo.job_type))} · ${esc(/^[A-Za-z]/.test(d.wo.shop_id||'') ? d.wo.shop_id : (d.wo.brand||'') + (d.wo.shop_id||''))}</span></span>${ic('chev')}</a>` : ''}
+      <div class="sec-title">รูปกล่อง<span class="grow"></span><button class="btn sm" data-a="photo">${ic('cam')} เพิ่มรูป</button></div><div class="photo-thumbs">${(b.photos||[]).map(u=>`<img src="${esc(INV.photoUrl(u))}" data-ph="${esc(u)}" alt="">`).join('') || '<span class="small mute">ยังไม่มีรูป</span>'}</div>
+      ${d.wo ? `<div class="sec-title">ที่มา<span class="grow"></span></div><a class="li card" href="inventory.html#wo=${d.wo.id}" style="text-decoration:none">${ic('doc')}<span class="main"><span class="t">${esc(d.wo.wo_no)} · ${esc(d.wo.shop_name)}</span><span class="s">${esc(label(m.job_types, d.wo.job_type))} · ${esc(/^[A-Za-z]/.test(d.wo.shop_id||'') ? d.wo.shop_id : (d.wo.brand||'') + (d.wo.shop_id||''))}</span></span>${ic('chev')}</a>` : ''}
       ${b.note ? `<p class="small tx2">หมายเหตุ: ${esc(b.note)}</p>` : ''}
-      <div class="sec-title">ประวัติกล่อง (Box Timeline)<span class="grow"></span></div>
-      <ul class="tl">${d.history.map(h=>`<li><time>${fmtDate(h.ts, true)} · ${esc(h.actor)}</time><b>${esc(KIND[h.kind]||h.kind)}</b> ${esc(h.item_name||'')}${h.qty != null && h.item_name ? ' × ' + h.qty : ''}${h.qty_after != null && h.item_name ? ` <span class="mute">(${h.qty_before}→${h.qty_after})</span>` : ''}${h.person ? ' · ' + esc(h.person) : ''}${h.from_text || h.to_text ? `<div class="small tx2">${esc(h.from_text||'')}${h.from_text && h.to_text ? ' → ' : ''}${esc(h.to_text||'')}</div>` : ''}${h.note ? `<div class="small mute">${esc(h.note)}</div>` : ''}</li>`).join('') || '<li>ยังไม่มีประวัติ</li>'}</ul>`;
-    const qr = $('[data-qr]', s.body); if(qr) INV.renderQR(qr, INV.boxUrl(b.code), 88);
+      <details class="hist"><summary class="sec-title" style="cursor:pointer">ประวัติกล่อง (${d.history.length})<span class="grow"></span></summary>
+      <ul class="tl">${d.history.map(h=>`<li><time>${fmtDate(h.ts, true)} · ${esc(h.actor)}</time><b>${esc(KIND[h.kind]||h.kind)}</b> ${esc(h.item_name||'')}${h.qty != null && h.item_name ? ' × ' + h.qty : ''}${h.qty_after != null && h.item_name ? ` <span class="mute">(${h.qty_before}→${h.qty_after})</span>` : ''}${h.person ? ' · ' + esc(h.person) : ''}${h.from_text || h.to_text ? `<div class="small tx2">${esc(h.from_text||'')}${h.from_text && h.to_text ? ' → ' : ''}${esc(h.to_text||'')}</div>` : ''}${h.note ? `<div class="small mute">${esc(h.note)}</div>` : ''}</li>`).join('') || '<li>ยังไม่มีประวัติ</li>'}</ul></details>`;
+    const qr = $('[data-qr]', s.body); if(qr) INV.renderQR(qr, INV.qrText(b.code), 76);
     $$('[data-box]', s.body).forEach(x=>x.onclick = ()=>{ if(x.dataset.box !== b.code) openBox(x.dataset.box); });
-    $$('[data-item]', s.body).forEach(x=>x.onclick = ()=>itemActions(b, d.items.find(i=>i.id === +x.dataset.item), load));
+    $$('[data-item]', s.body).forEach(x=>x.onclick = ()=>itemView(b, d.items.find(i=>i.id === +x.dataset.item), load));
     $$('[data-ph]', s.body).forEach(x=>x.onclick = ()=>INV.viewPhoto(x.dataset.ph));
     $$('[data-ret]', s.body).forEach(x=>x.onclick = async ()=>{ try{ const actor = await needActor(); await api(`/inv/loans/${x.dataset.ret}/return`, { body:{ actor } }); toast('รับคืนแล้ว', 'ok'); load(); }catch(e){ fail(e); } });
-    $$('[data-a]', s.body).forEach(x=>x.onclick = async ()=>{
+    const runMore = async (a)=>{ const fake = document.createElement('button'); fake.dataset.a = a; await act(fake); };
+    const act = async (x)=>{
       try{
         const a = x.dataset.a;
         if(a === 'add'){ if(await itemForm(b)) load(); }
         else if(a === 'move'){ if(await moveBox(b)) load(); }
         else if(a === 'print') INV.printLabels([b]);
         else if(a === 'photo'){ const fs = await INV.pickFile({ multiple:true }); if(!fs || !fs.length) return; const ph = [...(b.photos||[])]; for(const f of fs) ph.push(await INV.uploadFile(f)); const actor = await needActor(); await api('/inv/boxes/' + b.id, { method:'PUT', body:{ photos: ph, actor } }); load(); }
+        else if(a === 'more'){
+          const k = await choose('กล่อง ' + b.code, [
+            { k:'edit', t:'แก้ไขชื่อ / สภาพ / ขนาดกล่อง', i:'edit' },
+            { k:'relabel', t:'เปลี่ยนแบรนด์ / สาขา (ได้รหัสใหม่)', i:'qr' },
+            { k:'del', t:'ลบกล่อง (ต้องว่างก่อน)', i:'trash', danger:true, off: !!(total || d.children.length) },
+          ]);
+          if(k) await runMore(k);
+        }
         else if(a === 'edit'){ if(await editBox(b)) load(); }
         else if(a === 'relabel'){
           const spec = await boxForm({ prefill:{ brand: b.brand === 'UN' ? 'IT' : b.brand, shop_id: b.shop_id }, title:'เปลี่ยนแบรนด์/สาขา (ได้รหัสใหม่)', submitText:'เปลี่ยนรหัส', returnSpec:true });
@@ -408,7 +459,8 @@ async function openBox(code){
         }
         else if(a === 'del'){ if(!await confirmBox('ลบกล่องว่าง ' + b.code + '?', 'ลบ', true)) return; const actor = await needActor(); await api(`/inv/boxes/${b.id}?actor=${encodeURIComponent(actor)}`, { method:'DELETE' }); toast('ลบแล้ว'); s.close(); }
       }catch(e){ fail(e); }
-    });
+    };
+    $$('[data-a]', s.body).forEach(x=>x.onclick = ()=>act(x));
   };
   await load();
   return s;

@@ -246,34 +246,68 @@ const photoUrl = u => !u ? '' : (/^https?:/.test(u) ? u : API + u);
 function viewPhoto(u){ sheet({ title:'รูปภาพ', wide:true, body:`<img src="${esc(photoUrl(u))}" style="width:100%;border-radius:10px" alt="">` }); }
 
 /* ---------- สแกน QR / Barcode ---------- */
-async function scanCode({ title='สแกน QR / Barcode', hint='' } = {}){
+// qrOnly = true: สแกนเฉพาะ QR (ใช้กับฉลากกล่อง) เร็วและแม่นกว่าเปิดทุกชนิดบาร์โค้ด
+async function scanCode({ title='สแกน QR / Barcode', hint='', qrOnly=false } = {}){
   await loadScript('scanner');
   return new Promise(res=>{
-    let done = false, scanner = null;
+    let done = false, closed = false, scanner = null;
     const id = 'rd' + Math.random().toString(36).slice(2, 8);
     const s = sheet({ title, body:`<div id="${id}" class="reader"></div>
-      <p class="small tx2" style="text-align:center">${esc(hint || 'เล็งกล้องไปที่ QR หรือบาร์โค้ด ระบบอ่านให้อัตโนมัติ')}</p>
-      <div class="row" style="justify-content:center"><button class="btn" data-file>${ic('img')} สแกนจากรูปในเครื่อง</button><button class="btn" data-type>${ic('edit')} พิมพ์เอง</button></div>
-      <p class="small mute" data-msg style="text-align:center"></p>`,
-      onClose(){ stop(); if(!done) res(null); } });
+      <p class="small tx2" style="text-align:center">${esc(hint || (qrOnly ? 'เล็ง QR ให้อยู่ในกรอบ ห่างประมาณ 15–25 ซม. ระบบอ่านให้อัตโนมัติ' : 'เล็งกล้องไปที่ QR หรือบาร์โค้ด ระบบอ่านให้อัตโนมัติ'))}</p>
+      <div class="row" style="justify-content:center"><button class="btn" data-cam>${ic('cam')} ถ่ายรูป QR</button><button class="btn" data-file>${ic('img')} เลือกรูป</button><button class="btn" data-type>${ic('edit')} พิมพ์รหัส</button></div>
+      <p class="small mute" data-msg style="text-align:center">ถ้ากล้องสดอ่านไม่ติด กด "ถ่ายรูป QR" (ใช้กล้องปกติของมือถือ โฟกัสชัดกว่า)</p>`,
+      onClose(){ closed = true; stop(); if(!done) res(null); } });
+    const msg = t=>{ $('[data-msg]', s.el).textContent = t; };
     const stop = ()=>{ if(scanner){ try{ scanner.stop().catch(()=>{}); }catch(e){} scanner = null; } };
     const ok = txt=>{ if(done) return; done = true; stop(); res(String(txt).trim()); s.close(); };
     const F = window.Html5QrcodeSupportedFormats || {};
-    const formats = ['QR_CODE','CODE_128','CODE_39','CODE_93','EAN_13','EAN_8','UPC_A','UPC_E','ITF','DATA_MATRIX','CODABAR'].map(k=>F[k]).filter(v=>v !== undefined);
-    try{
-      scanner = new Html5Qrcode(id, { formatsToSupport: formats, verbose:false });
-      scanner.start({ facingMode:'environment' }, { fps:10, qrbox:(w,h)=>({ width:Math.min(w*0.86, 420), height:Math.min(h*0.6, 240) }) }, ok, ()=>{})
-        .catch(()=>{ $('[data-msg]', s.el).textContent = 'เปิดกล้องไม่ได้ (ต้องอนุญาตกล้อง และเปิดเว็บผ่าน https) ใช้ปุ่มสแกนจากรูปแทนได้'; });
-    }catch(e){ $('[data-msg]', s.el).textContent = 'อุปกรณ์นี้เปิดกล้องไม่ได้ ใช้สแกนจากรูปแทน'; }
-    $('[data-file]', s.el).onclick = async ()=>{
-      const f = await pickFile(); if(!f) return;
-      stop();
-      try{ const r = await new Html5Qrcode(id + 'f' , { formatsToSupport: formats, verbose:false }).scanFile(f, false); ok(r); }
-      catch(e){ $('[data-msg]', s.el).textContent = 'อ่านโค้ดจากรูปนี้ไม่ได้ ลองถ่ายให้ชัดและตรงขึ้น'; }
+    const formats = (qrOnly ? ['QR_CODE'] : ['QR_CODE','CODE_128','CODE_39','CODE_93','EAN_13','EAN_8','UPC_A','UPC_E','ITF','DATA_MATRIX','CODABAR']).map(k=>F[k]).filter(v=>v !== undefined);
+    // ใช้ตัวอ่านของเบราว์เซอร์เอง (BarcodeDetector) ถ้ามี — Android Chrome อ่านได้ไวและแม่นกว่ามาก
+    const opts = { formatsToSupport: formats, verbose:false, experimentalFeatures:{ useBarCodeDetectorIfSupported:true } };
+    const qrbox = qrOnly ? (w,h)=>{ const n = Math.floor(Math.min(w, h) * 0.8); return { width:n, height:n }; }
+                         : (w,h)=>({ width:Math.min(w*0.86, 420), height:Math.min(h*0.6, 240) });
+    // ขอภาพกล้องความละเอียดสูง (ค่าเริ่มต้นมักได้แค่ 640×480 ทำให้ QR เล็ก ๆ อ่านไม่ติด) ถ้าเครื่องไม่รองรับ ลองแบบปกติอีกครั้ง
+    const tries = [
+      { fps:15, qrbox, videoConstraints:{ facingMode:{ ideal:'environment' }, width:{ ideal:1920 }, height:{ ideal:1080 } } },
+      { fps:15, qrbox },
+    ];
+    (async ()=>{
+      for(const cfg of tries){
+        if(done || closed) return;
+        try{
+          scanner = new Html5Qrcode(id, opts);
+          await scanner.start({ facingMode:'environment' }, cfg, ok, ()=>{});
+          if(done || closed) stop();   // ปิดหน้าต่างไประหว่างเปิดกล้อง
+          return;
+        }catch(e){ try{ scanner && scanner.clear(); }catch(x){} scanner = null; }
+      }
+      if(!done && !closed) msg('เปิดกล้องสดไม่ได้ (ต้องอนุญาตกล้อง และเปิดเว็บผ่าน https) ใช้ปุ่ม "ถ่ายรูป QR" แทนได้');
+    })();
+    const fromFile = async (f)=>{
+      if(!f) return;
+      stop(); msg('กำลังอ่าน QR จากรูป…');
+      const dec = new Html5Qrcode(id + 'f', opts);
+      try{ ok(await dec.scanFile(f, false)); return; }catch(e){}
+      try{ ok(await dec.scanFile(await shrinkImage(f, 1400), false)); return; }catch(e){}   // รูปใหญ่มากบางทีอ่านไม่ติด ลองย่อแล้วอ่านซ้ำ
+      msg('อ่าน QR จากรูปนี้ไม่ได้ ลองถ่ายใหม่ให้ QR เต็มประมาณครึ่งภาพ ไม่เบลอ ไม่สะท้อนแสง');
     };
+    $('[data-cam]', s.el).onclick = async ()=>fromFile(await pickFile({ capture:true }));
+    $('[data-file]', s.el).onclick = async ()=>fromFile(await pickFile());
     const hidden = document.createElement('div'); hidden.id = id + 'f'; hidden.style.display = 'none'; s.body.appendChild(hidden);
     $('[data-type]', s.el).onclick = async ()=>{ const v = await promptBox('พิมพ์รหัส', { placeholder:'เช่น GD-0012-0001' }); if(v) ok(v); };
   });
+}
+// ย่อรูปให้ด้านยาวไม่เกิน max px (คืนเป็น File) — ใช้ช่วยอ่าน QR จากรูปขนาดใหญ่
+async function shrinkImage(file, max){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r=>c.toBlob(r, 'image/jpeg', 0.92));
+    return new File([blob], 'qr.jpg', { type:'image/jpeg' });
+  }finally{ URL.revokeObjectURL(url); }
 }
 
 /* ---------- OCR อ่านตัวอักษรจากรูป ---------- */
@@ -412,27 +446,42 @@ function snMergeTool(start=''){
 
 /* ---------- QR + ฉลาก ---------- */
 function boxUrl(code){ return new URL('inventory.html#box=' + encodeURIComponent(code), location.href).href; }
+// QR บนฉลากเก็บแค่ "รหัสกล่อง" (เช่น GD-0012-0501) ไม่ใช่ลิงก์ยาว → จุดใหญ่ อ่านติดง่ายแม้ปริ้นเล็กหรือภาพเบลอ
+// (ทดสอบแล้ว: ลิงก์ยาวเป็น QR รุ่น 5 จุด 37×37 อ่านไม่ได้เมื่อภาพเล็ก/เบลอ ส่วนรหัสอย่างเดียวจุดน้อยกว่าครึ่ง อ่านติด)
+// ฉลากเก่าที่เป็นลิงก์ยังสแกนได้ (codeFromScan แยกรหัสออกจากลิงก์ให้)
+function qrText(code){ return String(code); }
+// วาดที่ความละเอียดสูง (4 เท่า) แล้วย่อแสดง → ขอบจุดคม ปริ้นออกมาไม่เบลอ
 async function renderQR(el, text, size=96){
   el.innerHTML = '';
-  try{ await loadScript('qrcode'); new QRCode(el, { text, width:size, height:size, correctLevel: QRCode.CorrectLevel.M }); }
+  try{
+    await loadScript('qrcode');
+    new QRCode(el, { text, width:size * 4, height:size * 4, correctLevel: QRCode.CorrectLevel.M });
+    $$('img,canvas', el).forEach(x=>{ x.style.width = size + 'px'; x.style.height = size + 'px'; x.style.imageRendering = 'pixelated'; });
+  }
   catch(e){ el.innerHTML = `<div style="width:${size}px;height:${size}px;border:1px dashed #999;display:grid;place-items:center;font-size:11px">QR</div>`; }
 }
 function labelHtml(m, box, loc){
   const b = brandOf(m, box.brand);
   return `<div class="label"><div class="t"><span>IT INVENTORY</span><span style="color:${esc(b.color)}">■ ${esc(b.name)}</span></div>
-    <div data-qr="${esc(box.code)}"></div><div><div class="id">${esc(box.code)}</div><div class="ln">${esc(box.name||'')}${box.name?'<br>':''}${esc(loc||'')}</div></div></div>`;
+    <div class="qrq" data-qr="${esc(box.code)}"></div><div><div class="id">${esc(box.code)}</div><div class="ln">${esc(box.name||'')}${box.name?'<br>':''}${esc(loc||'')}</div>
+    <div class="how">สแกนที่ เมนู ☰ › คลังอุปกรณ์ IT › ติดตามกล่อง</div></div></div>`;
 }
 async function printLabels(boxes, scale=1){
   const m = await meta();
   let area = $('#invPrint');
   if(!area){ area = document.createElement('div'); area.id = 'invPrint'; document.body.appendChild(area);
     const st = document.createElement('style');
-    st.textContent = `#invPrint{display:none}@media print{body.inv-printing>*:not(#invPrint){display:none!important}body.inv-printing #invPrint{display:flex!important;flex-wrap:wrap;gap:6mm;padding:4mm}#invPrint .label{break-inside:avoid}}`;
+    // QR บนกระดาษ 32 มม. + ขอบขาวรอบ QR ≥ 4 มม. (quiet zone) — เล็กกว่านี้กล้องมือถืออ่านยาก
+    st.textContent = `#invPrint{display:none}@media print{@page{margin:8mm}body.inv-printing>*:not(#invPrint){display:none!important}body.inv-printing #invPrint{display:flex!important;flex-wrap:wrap;gap:6mm;padding:0}
+      #invPrint .label{break-inside:avoid;page-break-inside:avoid;width:92mm;max-width:none;grid-template-columns:40mm 1fr;padding:3mm;gap:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      #invPrint .qrq{padding:4mm;background:#fff}#invPrint .qrq img,#invPrint .qrq canvas{width:32mm!important;height:32mm!important}
+      #invPrint .id{font-size:16pt}#invPrint .ln{font-size:9pt}#invPrint .how{font-size:7pt}}`;
     document.head.appendChild(st); }
   area.innerHTML = boxes.map(b=>`<div style="zoom:${scale}">${labelHtml(m, b, b.location)}</div>`).join('');
-  await Promise.all($$('[data-qr]', area).map(el=>renderQR(el, boxUrl(el.dataset.qr), 92)));
+  await Promise.all($$('[data-qr]', area).map(el=>renderQR(el, qrText(el.dataset.qr), 120)));
+  await Promise.all($$('img', area).map(i=>i.decode ? i.decode().catch(()=>{}) : null));   // รอรูป QR พร้อมก่อนสั่งพิมพ์
   document.body.classList.add('inv-printing');
-  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('inv-printing'), 500); }, 250);
+  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('inv-printing'), 500); }, 300);
 }
 
 /* ---------- CSV (เปิดด้วย Excel) ---------- */
@@ -447,5 +496,5 @@ function downloadCsv(name, rows){
 
 window.INV = { API, LS, esc, $, $$, ic, api, meta, brandOf, brandHtml, boxChip, boxTag, label, fmtDate, today, toast, fail, sheet, confirmBox, promptBox,
   actor, setActor, mountActorChip, pickPerson, needActor, loadScript, pickFile, fileToJpeg, uploadFile, photoUrl, viewPhoto,
-  scanCode, ocrImage, snCandidates, snMerge, snInput, snMergeTool, boxUrl, renderQR, labelHtml, printLabels, downloadCsv };
+  scanCode, shrinkImage, ocrImage, snCandidates, snMerge, snInput, snMergeTool, boxUrl, qrText, renderQR, labelHtml, printLabels, downloadCsv };
 })();
