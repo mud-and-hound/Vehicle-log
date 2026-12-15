@@ -224,6 +224,7 @@ function fromHash(){
   if(h === 'box' || h === 'room'){ setTab(h, false); return true; }
   return false;
 }
+window.addEventListener('hashchange', ()=>{ if(M) fromHash(); });   // ลิงก์ #box / #room / #wo= ในหน้าเดียวกัน
 (async ()=>{
   try{
     M = await meta();
