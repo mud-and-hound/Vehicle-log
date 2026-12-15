@@ -31,6 +31,13 @@ function progText(c){
 }
 INV.woProg = progText;
 
+// Adapter ของแถวอุปกรณ์: V/A + ยี่ห้อ รุ่น หัวเสียบ S/N รูป
+const adInfo = c=>Object.assign({ brand:'', model:'', plug:'', serials:[], photos:[] }, (c && c.adapter_info) || {});
+const adVA = c=>c.adapter_v ? c.adapter_v + 'V' + (c.adapter_a ? ' ' + c.adapter_a + 'A' : '') : '';
+const adHas = c=>{ const a = adInfo(c); return !!(c.adapter_v || a.brand || a.model || a.plug || a.serials.length || a.photos.length); };
+const adShort = c=>adVA(c) || (adHas(c) ? 'Adapter' : '');
+const PLUGS = ['หัวกลม 5.5×2.5', 'หัวกลม 5.5×2.1', 'หัวกลม 3.5×1.35', 'Type-C', 'Micro USB', 'USB-A', 'หัว 3 ขา (DIN)', 'หัว 4 ขา (DIN)'];
+
 /* ---------- ฟอร์มใบงาน (สร้าง / แก้ไข) ---------- */
 async function woForm(w){
   const M = await meta();
@@ -134,7 +141,7 @@ async function openWO(id, onDone){
     const sub = [
       c.qty || c.expected_qty != null ? `ได้ ${c.qty || 0}${c.expected_qty != null ? ' / ' + c.expected_qty : ''}` : '',
       c.serials.length ? 'S/N ' + c.serials.length : (c.qty && !sp ? '<span class="wait">ยังไม่มี S/N</span>' : ''),
-      c.adapter_v ? esc(c.adapter_v) + 'V' + (c.adapter_a ? ' ' + esc(c.adapter_a) + 'A' : '') : '',
+      esc(adShort(c)),
       (c.photos || []).length > 1 ? (c.photos.length + ' รูป') : '',
     ].filter(Boolean).join(' · ');
     return `<button type="button" class="wi${c.box_id ? ' boxed' : ''}" data-row="${c.id}">
@@ -155,7 +162,13 @@ async function openWO(id, onDone){
         <dt>สถานะ</dt><dd><span class="cl-st cl-${st}">${esc(c.status || 'ยังไม่ได้ตรวจ')}</span></dd>
         ${sp === 'jnet' || sp === 'tel' ? '' : `<dt>จำนวน</dt><dd>ได้ <b>${c.qty || 0}</b>${c.expected_qty != null ? ` จากที่คาด ${c.expected_qty}` : ''}</dd>
         <dt>S/N</dt><dd>${c.serials.length ? c.serials.map(x=>`<div class="code">${esc(x)}</div>`).join('') : '<span class="mute">ยังไม่มี</span>'}</dd>`}
-        ${c.adapter_v ? `<dt>Adapter</dt><dd>${esc(c.adapter_v)}V${c.adapter_a ? ' ' + esc(c.adapter_a) + 'A' : ''}</dd>` : ''}
+        ${adHas(c) ? (()=>{ const a = adInfo(c); return `<dt>Adapter</dt><dd>
+          ${adVA(c) ? `<b>${esc(adVA(c))}</b>` : ''}
+          ${[a.brand, a.model].filter(Boolean).length ? `<div>${esc([a.brand, a.model].filter(Boolean).join(' · '))}</div>` : ''}
+          ${a.plug ? `<div class="small tx2">${/^หัว/.test(a.plug) ? "" : "หัว "}${esc(a.plug)}</div>` : ''}
+          ${a.serials.length ? `<div class="small tx2" style="margin-top:4px">S/N Adapter</div>${a.serials.map(x=>`<div class="code">${esc(x)}</div>`).join('')}` : ''}
+          ${a.photos.length ? `<div class="photo-thumbs" style="margin-top:6px">${a.photos.map(u=>`<img src="${esc(INV.photoUrl(u))}" data-ph="${esc(u)}" alt="รูป Adapter">`).join('')}</div>` : ''}
+        </dd>`; })() : ''}
         ${c.box_code ? `<dt>เก็บที่กล่อง</dt><dd><button class="btn sm" data-box2="${esc(c.box_code)}">${ic('box')} ${esc(c.box_code)}</button></dd>` : ''}
         ${c.note ? `<dt>หมายเหตุ</dt><dd>${esc(c.note)}</dd>` : ''}
         ${c.updated_by ? `<dt>แก้ล่าสุด</dt><dd class="small tx2">${esc(c.updated_by)}${c.updated_at ? ' · ' + fmtDate(c.updated_at, true) : ''}</dd>` : ''}
@@ -183,6 +196,7 @@ async function openWO(id, onDone){
     const sp = c ? specOf(c) : '';
     const hasAd = c ? ((spec[c.item_key] || {}).adapter ?? true) : true;
     const st = { status: c ? c.status : 'รับคืนแล้ว', serials: c ? [...c.serials] : [], photos: c ? [...c.photos] : [] };
+    const ad = adInfo(c); ad.serials = [...ad.serials]; ad.photos = [...ad.photos];
     const locked = c && c.box_id;
     const r = sheet({ title: isNew ? 'เพิ่มอุปกรณ์' : c.item_name, body:`
       ${locked ? `<div class="warn okk">${ic('check')}<span>เก็บเข้ากล่อง ${esc(c.box_code)} แล้ว — แก้ S/N / จำนวน ที่หน้ากล่องแทน</span></div>` : ''}
@@ -191,7 +205,14 @@ async function openWO(id, onDone){
       ${sp === 'jnet' || sp === 'tel' ? '' : `
       <div class="f2"><div class="field"><span>จำนวนที่คาดว่าจะเก็บ</span><input data-exp inputmode="numeric" value="${c && c.expected_qty != null ? c.expected_qty : ''}" placeholder="ไม่ทราบ"></div>
       <div class="field"><span>จำนวนที่ได้จริง</span><div class="stepper"><button type="button" data-d="-1">−</button><input data-qty inputmode="numeric" value="${c ? c.qty : 1}"><button type="button" data-d="1">+</button></div></div></div>
-      ${hasAd ? `<div class="f2"><div class="field"><span>Adapter V</span><input data-av inputmode="decimal" value="${esc(c ? c.adapter_v : '')}" placeholder="เช่น 12"></div><div class="field"><span>Adapter A</span><input data-aa inputmode="decimal" value="${esc(c ? c.adapter_a : '')}" placeholder="เช่น 2"></div></div>` : ''}
+      ${hasAd ? `<div class="adgrp"><div class="adgrp-t">Adapter</div>
+        <div class="f2"><div class="field"><span>V</span><input data-av inputmode="decimal" value="${esc(c ? c.adapter_v : '')}" placeholder="เช่น 12"></div><div class="field"><span>A</span><input data-aa inputmode="decimal" value="${esc(c ? c.adapter_a : '')}" placeholder="เช่น 2"></div></div>
+        <div class="f2"><div class="field"><span>ยี่ห้อ</span><input data-abr value="${esc(ad.brand)}" placeholder="เช่น Delta"></div><div class="field"><span>รุ่น</span><input data-amo value="${esc(ad.model)}" placeholder="เช่น ADP-40KD"></div></div>
+        <div class="field"><span>หัวเสียบ</span><input data-apl list="adPlugs" value="${esc(ad.plug)}" placeholder="เลือกหรือพิมพ์ เช่น หัวกลม 5.5×2.5"><datalist id="adPlugs">${PLUGS.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+        <div class="field"><span>S/N Adapter · <b data-asnc></b></span><div class="snlist" data-asns></div>
+          <div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-aaddsn>${ic('sn')} สแกน / ถ่ายรูป / พิมพ์ S/N Adapter</button></div></div>
+        <div class="field"><span>รูป Adapter</span><div class="photo-thumbs" data-aph></div><button type="button" class="btn sm" data-aaddph style="margin-top:6px;align-self:flex-start">${ic('cam')} ถ่าย/เลือกรูป Adapter</button></div>
+      </div>` : ''}
       <div class="field"><span>Serial Number · <b data-snc></b></span><div class="snlist" data-sns></div>
         <div class="row" style="margin-top:6px"><button type="button" class="btn" data-addsn>${ic('sn')} สแกน / ถ่ายรูป / พิมพ์ S/N</button></div>
         <div class="hint">ยังไม่มีเวลาอ่าน S/N ก็บันทึกไปก่อน แล้วกลับมาเพิ่มทีหลังได้</div></div>`}
@@ -226,6 +247,33 @@ async function openWO(id, onDone){
         if(!await confirmBox(`ได้ ${st.serials.length}/${qtyEl.value} แล้ว — อ่าน S/N เครื่องถัดไปเลยไหม?`, 'อ่านต่อ')) break;
       }
     };
+    const drawAd = ()=>{
+      const box = $('[data-asns]', E); if(!box) return;
+      $('[data-asnc]', E).textContent = `${ad.serials.length} / ${qtyEl ? qtyEl.value || 0 : '-'}`;
+      box.innerHTML = ad.serials.map((x, i)=>`<div class="snrow"><span class="code">${esc(x)}</span><button type="button" class="icon-btn" data-asnx="${i}" aria-label="ลบ">${ic('close')}</button></div>`).join('');
+      $$('[data-asnx]', box).forEach(b=>b.onclick = ()=>{ ad.serials.splice(+b.dataset.asnx, 1); drawAd(); });
+      const ph = $('[data-aph]', E);
+      ph.innerHTML = ad.photos.map((u, i)=>`<span class="adph"><img src="${esc(INV.photoUrl(u))}" data-au="${esc(u)}" alt=""><button type="button" class="icon-btn" data-aphx="${i}" aria-label="ลบรูป">${ic('close')}</button></span>`).join('');
+      $$('[data-au]', ph).forEach(i=>i.onclick = ()=>INV.viewPhoto(i.dataset.au));
+      $$('[data-aphx]', ph).forEach(b=>b.onclick = ()=>{ ad.photos.splice(+b.dataset.aphx, 1); drawAd(); });
+    };
+    if(qtyEl) qtyEl.addEventListener('input', drawAd);
+    const aaddsn = $('[data-aaddsn]', E);
+    if(aaddsn) aaddsn.onclick = async ()=>{
+      const name = 'Adapter ' + (c ? c.item_name : ($('[data-name]', E).value || ''));
+      while(true){
+        const v = await INV.snInput({ title:'S/N ' + name + ' #' + (ad.serials.length + 1), itemName: name });
+        if(!v || !v.serial) break;
+        if(ad.serials.includes(v.serial)){ toast('S/N นี้ใส่ไปแล้ว', 'bad'); continue; }
+        ad.serials.push(v.serial);
+        if(v.image && !ad.photos.includes(v.image)) ad.photos.push(v.image);
+        drawAd();
+        if(!qtyEl || ad.serials.length >= +qtyEl.value) break;
+        if(!await confirmBox(`Adapter ได้ ${ad.serials.length}/${qtyEl.value} แล้ว — อ่าน S/N ตัวถัดไปเลยไหม?`, 'อ่านต่อ')) break;
+      }
+    };
+    const aaddph = $('[data-aaddph]', E);
+    if(aaddph) aaddph.onclick = async ()=>{ const fs = await INV.pickFile({ multiple:true }); for(const f of fs||[]){ try{ ad.photos.push(await INV.uploadFile(f)); drawAd(); }catch(e){ fail(e); } } };
     $('[data-addph]', E).onclick = async ()=>{ const fs = await INV.pickFile({ multiple:true }); for(const f of fs||[]){ try{ st.photos.push(await INV.uploadFile(f)); drawPh(); }catch(e){ fail(e); } } };
     $('[data-n]', E).onclick = ()=>r.close();
     const del = $('[data-del]', E);
@@ -238,11 +286,16 @@ async function openWO(id, onDone){
         const ex = $('[data-exp]', E).value.trim(); row.expected_qty = ex === '' ? null : Math.max(0, parseInt(ex, 10) || 0);
         row.serials = st.serials;
         if(st.serials.length > row.qty) return toast(`มี S/N ${st.serials.length} ตัว แต่จำนวน ${row.qty} — แก้จำนวนก่อน`, 'bad');
-        const v = $('[data-av]', E), a = $('[data-aa]', E); if(v){ row.adapter_v = v.value.trim(); row.adapter_a = a.value.trim(); }
+        const v = $('[data-av]', E), a = $('[data-aa]', E);
+        if(v){
+          row.adapter_v = v.value.trim(); row.adapter_a = a.value.trim();
+          row.adapter_info = { brand: $('[data-abr]', E).value.trim(), model: $('[data-amo]', E).value.trim(), plug: $('[data-apl]', E).value.trim(), serials: ad.serials, photos: ad.photos };
+          if(ad.serials.length > row.qty) return toast(`มี S/N Adapter ${ad.serials.length} ตัว แต่จำนวน ${row.qty} — แก้จำนวนก่อน`, 'bad');
+        }
       }
       try{ await save(row); toast('บันทึกแล้ว', 'ok'); r.close(); }catch(e){ fail(e); }
     };
-    drawSt(); drawSn(); drawPh();
+    drawSt(); drawSn(); drawPh(); drawAd();
   }
 
   /* เก็บของที่รับคืนเข้ากล่อง */
@@ -251,7 +304,7 @@ async function openWO(id, onDone){
     const t = sheet({ title:'เก็บเข้ากล่อง', body:`
       <p class="small tx2" style="margin-top:0">เลือกรายการที่จะใส่กล่องเดียวกัน · ของที่มี S/N จะแยกบันทึกทีละเครื่อง · Adapter แยกเป็นอีกรายการ</p>
       <div class="list">${ready.map(c=>`<label class="li" style="cursor:pointer"><input type="checkbox" data-c="${c.id}" checked style="width:auto">
-        <span class="main"><span class="t">${esc(c.item_name)} × ${c.qty}</span><span class="s">${esc(c.status)}${c.serials.length ? ' · S/N ' + c.serials.length : ''}${c.adapter_v ? ' · Adapter ' + esc(c.adapter_v) + 'V' : ''}</span></span></label>`).join('')}</div>
+        <span class="main"><span class="t">${esc(c.item_name)} × ${c.qty}</span><span class="s">${esc(c.status)}${c.serials.length ? ' · S/N ' + c.serials.length : ''}${adHas(c) ? ' · Adapter ' + esc(adVA(c)) : ''}</span></span></label>`).join('')}</div>
       <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
         <button class="btn pri" data-new>${ic('plus')} กล่องใหม่ (${esc(w.brand)}-${esc(w.shop_id || '0000')}-…)</button>
         <button class="btn" data-old>${ic('box')} ใส่กล่องที่มีอยู่</button>
