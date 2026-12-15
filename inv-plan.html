@@ -37,7 +37,12 @@ body.editing .edit-only{display:flex}
 body.editing .view-only{display:none!important}
 /* ปุ่มลอยเมื่อเลือกชิ้น (มือถือ) */
 .selbar{position:absolute;left:8px;bottom:8px;right:60px;z-index:2;display:flex;gap:6px;overflow-x:auto}
-.selbar[hidden]{display:none}
+.selbar[hidden],.selbar button[hidden]{display:none}
+.split-rows{display:flex;flex-direction:column;gap:6px}
+.split-row{display:grid;grid-template-columns:14px 1fr 96px;gap:8px;align-items:center}
+.split-row i{width:14px;height:14px;border-radius:3px;display:block}
+.split-sum{font-size:13px;margin-top:8px}
+.split-sum.bad{color:var(--bad,#b3462b);font-weight:600}
 .selbar button{flex:none;display:flex;align-items:center;gap:4px;height:40px;padding:0 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .selbar button.danger{color:var(--bad,#b3462b)}
 .touch-only{display:none}
@@ -94,7 +99,7 @@ body.editing .view-only{display:none!important}
       <div class="mode-tag" id="modeTag">โหมดดู · แตะตู้/ชั้น/โซน/ห้องย่อย เพื่อดูกล่อง</div>
       <div id="stage"></div>
       <div class="selbar" id="selbar" hidden>
-        <button data-sb="props">✎ แก้ค่า</button><button data-sb="rot">⟳ หมุน</button><button data-sb="dup">ทำซ้ำ</button>
+        <button data-sb="props">✎ แก้ค่า</button><button data-sb="rot">⟳ หมุน</button><button data-sb="dup">ทำซ้ำ</button><button data-sb="split" hidden>▦ แบ่งห้อง</button>
         <button data-sb="del" class="danger">ลบ</button><button data-sb="front">ขึ้นบน</button><button data-sb="back">ลงล่าง</button>
       </div>
       <div class="zoom"><button id="zin" aria-label="ซูมเข้า">+</button><button id="zout" aria-label="ซูมออก">−</button><button id="zfit" aria-label="พอดีจอ">⤢</button></div>
@@ -154,10 +159,10 @@ new ResizeObserver(()=>{ stage.size({ width: wrap.clientWidth, height: wrap.clie
 
 function fit(){
   if(!L) return;
-  const pad = 30, W = stage.width() - pad * 2, H = stage.height() - pad * 2;
+  const pad = 30, top = 70, W = stage.width() - pad * 2, H = stage.height() - pad - top;   // เว้นบนให้ป้ายโหมด + ป้ายชื่อห้องแม่
   k = Math.max(0.05, Math.min(W / L.width_cm, H / L.length_cm));
   stage.scale({ x:k, y:k });
-  stage.position({ x:(stage.width() - L.width_cm * k) / 2, y:(stage.height() - L.length_cm * k) / 2 });
+  stage.position({ x:(stage.width() - L.width_cm * k) / 2, y: top + (H - L.length_cm * k) / 2 });
   drawGrid(); drawObjs();
 }
 function zoomBy(f, center){
@@ -199,16 +204,36 @@ function boxesOn(o){ return boxes.filter(b=>b.plan_obj === o.id); }
 
 /* ---------- ห้องย่อย: ชิ้นที่จุดกลางอยู่ในกรอบห้องย่อย = อยู่ในห้องย่อยนั้น ---------- */
 function bounds(o){ const q = ((o.rot || 0) % 180 + 180) % 180 === 90; const w = q ? o.h : o.w, h = q ? o.w : o.h; return { x1:o.x - w / 2, y1:o.y - h / 2, x2:o.x + w / 2, y2:o.y + h / 2, a:w * h }; }
+const STRUCT = new Set(['wall', 'door', 'window', 'text']);
 function subroomOf(o){
-  if(!L) return null;
+  if(!L || STRUCT.has(o.type)) return null;   // ผนัง/ประตู/หน้าต่าง/ข้อความ ไม่นับเป็นของในห้องย่อย
   let best = null;
+  const ob = o.type === 'subroom' ? bounds(o) : null, tol = 2;
   for(const s of L.objects){
     if(s.type !== 'subroom' || s === o || s.hidden) continue;
     const b = bounds(s);
-    if(o.x >= b.x1 && o.x <= b.x2 && o.y >= b.y1 && o.y <= b.y2 && (!best || b.a < bounds(best).a)) best = s;   // ซ้อนกัน → เอาห้องที่เล็กสุด
+    // ขนาดเท่ากันพอดี → ห้องที่อยู่ก่อนในรายการ (ห้องแม่) เป็นตัวครอบ
+    const bigger = ob && (b.a > ob.a || (b.a === ob.a && L.objects.indexOf(s) < L.objects.indexOf(o)));
+    const ok = ob ? (bigger && ob.x1 >= b.x1 - tol && ob.x2 <= b.x2 + tol && ob.y1 >= b.y1 - tol && ob.y2 <= b.y2 + tol)   // ห้องย่อยซ้อนห้องย่อย: ต้องอยู่ในกรอบทั้งห้อง
+                  : (o.x >= b.x1 && o.x <= b.x2 && o.y >= b.y1 && o.y <= b.y2);                                          // ตู้/ชั้น/โซน: ดูจุดกลาง
+    if(ok && (!best || b.a <= bounds(best).a)) best = s;   // ซ้อนกันหลายชั้น → เอาห้องที่เล็กสุด (เท่ากัน → ห้องที่อยู่ลึกกว่า)
   }
   return best;
 }
+// กรอบของห้องแม่ (ห้องย่อยที่ครอบอยู่ หรือทั้งห้อง)
+function parentRect(p){ return p ? bounds(p) : { x1:0, y1:0, x2:L.width_cm, y2:L.length_cm }; }
+// บังคับให้ห้องย่อยอยู่ในกรอบห้องแม่: ขนาดไม่เกิน + ไม่ล้นออกนอกกรอบ
+function clampInto(o, P){
+  const q = ((o.rot || 0) % 180 + 180) % 180 === 90;
+  let bw = q ? o.h : o.w, bh = q ? o.w : o.h;
+  const PW = P.x2 - P.x1, PH = P.y2 - P.y1;
+  bw = Math.min(bw, PW); bh = Math.min(bh, PH);
+  if(q){ o.h = bw; o.w = bh; } else { o.w = bw; o.h = bh; }
+  o.x = Math.round(Math.min(Math.max(o.x, P.x1 + bw / 2), P.x2 - bw / 2));
+  o.y = Math.round(Math.min(Math.max(o.y, P.y1 + bh / 2), P.y2 - bh / 2));
+}
+const kidsOf = s=>L.objects.filter(x=>x.type === 'subroom' && subroomOf(x) === s);
+const mtxt = v=>String(+(v / 100).toFixed(2));
 const objName = o=>o.label || (TYPES[o.type] || {}).name || '';
 // ตำแหน่งเต็มของชิ้น เช่น "ห้องเก็บของ › ตู้ A" (ไม่รวมชื่อห้องใหญ่ ระบบเติมเอง)
 function placePath(o){ const p = []; let s = subroomOf(o), guard = 0; while(s && guard++ < 5){ p.unshift(objName(s)); s = subroomOf(s); } p.push(objName(o)); return p.join(' › '); }
@@ -228,11 +253,15 @@ function drawObjs(){
       g.add(new Konva.Text({ width:o.w, height:o.h, text:o.label || 'ข้อความ', fontSize: Math.min(o.h * .7, 40), fontFamily:'Prompt', fill:o.color || T.color, align:'center', verticalAlign:'middle' }));
     } else if(o.type === 'subroom'){
       // ห้องย่อย: ผนังทึบ + ชื่อมุมซ้ายบน (ไม่ทับตู้/ชั้นที่อยู่ตรงกลาง)
-      const c = o.color || T.color, n = boxesInRoom(o).length;
-      g.add(new Konva.Rect({ width:o.w, height:o.h, fill: hexA(c, .06), stroke: c, strokeWidth: Math.max(8, 3 / k) }));
-      g.add(new Konva.Label({ x: Math.max(10, 6 / k), y: Math.max(10, 6 / k) }).add(
-        new Konva.Tag({ fill:'#fff', stroke:c, strokeWidth:1 / k, cornerRadius:4 / k }),
-        new Konva.Text({ text:(o.label || T.name) + (n ? `  ▣ ${n}` : ''), fontSize: 13 / k, fontStyle:'600', fontFamily:'Prompt', fill:c, padding:4 / k })));
+      const c = o.color || T.color, n = boxesInRoom(o).length, kids = kidsOf(o).length;
+      g.add(new Konva.Rect({ width:o.w, height:o.h, fill: hexA(c, kids ? .03 : .06), stroke: c, strokeWidth: Math.max(8, 3 / k) }));
+      // มีห้องลูก → ป้ายชื่อห้องแม่ขึ้นไปอยู่เหนือกรอบ ไม่ทับป้ายห้องลูก
+      // ป้ายไม่กว้างเกินห้อง: ไม่พอ → ตัดขนาด m ออก → ยังไม่พอ → ตัดท้ายเป็น …
+      const mx = Math.max(10, 6 / k), maxW = Math.max(20 / k, o.w - mx * 2), nm = (o.label || T.name) + (n ? `  ▣ ${n}` : '');
+      const lt = new Konva.Text({ text: nm + `  ${mtxt(o.w)}×${mtxt(o.h)} m`, fontSize: 12 / k, fontStyle:'600', fontFamily:'Prompt', fill: kids ? '#fff' : c, padding:4 / k, wrap:'none' });
+      if(lt.width() > maxW){ lt.text(nm); if(lt.width() > maxW){ lt.width(maxW); lt.ellipsis(true); } }
+      g.add(new Konva.Label({ x: mx, y: kids ? -24 / k : Math.max(10, 6 / k) }).add(
+        new Konva.Tag({ fill: kids ? c : '#fff', stroke:c, strokeWidth:1 / k, cornerRadius:4 / k }), lt));
     } else {
       g.add(new Konva.Rect({ width:o.w, height:o.h, fill: T.outline ? hexA(o.color || T.color, .08) : (o.color || T.color), stroke: T.outline ? (o.color || T.color) : 'rgba(0,0,0,.35)',
         strokeWidth: (T.outline ? 2 : 1) / k, dash: T.outline ? [8 / k, 5 / k] : null, cornerRadius: o.type === 'box' || o.type === 'stack' ? 3 : 1,
@@ -250,12 +279,17 @@ function drawObjs(){
       if(n && !editing) g.add(new Konva.Rect({ width:o.w, height:o.h, stroke:'#8a6a4a', strokeWidth:2.5 / k, listening:false }));
     }
     g.on('click tap', e=>{ e.cancelBubble = true; select(o.id); if(!editing) showObjBoxes(o); });
-    g.on('dragmove', ()=>{ if($('#snap').checked){ g.x(Math.round(g.x() / 5) * 5); g.y(Math.round(g.y() / 5) * 5); } });
+    g.on('dragstart transformstart', ()=>{ g._par = o.type === 'subroom' ? parentRect(subroomOf(o)) : null; });
+    g.on('dragmove', ()=>{
+      if($('#snap').checked){ g.x(Math.round(g.x() / 5) * 5); g.y(Math.round(g.y() / 5) * 5); }
+      if(g._par){ const t = Object.assign({}, o, { x:g.x(), y:g.y() }); clampInto(t, g._par); g.x(t.x); g.y(t.y); }
+    });
     g.on('dragend', ()=>{ o.x = Math.round(g.x()); o.y = Math.round(g.y()); commit(); });
     g.on('transformend', ()=>{
       o.w = Math.max(5, Math.round(o.w * g.scaleX())); o.h = Math.max(3, Math.round(o.h * g.scaleY()));
       if($('#snap').checked){ o.w = Math.max(10, Math.round(o.w / 10) * 10); o.h = Math.max(5, Math.round(o.h / 5) * 5); }
       o.rot = ((Math.round(g.rotation()) % 360) + 360) % 360; o.x = Math.round(g.x()); o.y = Math.round(g.y());
+      if(g._par) clampInto(o, g._par);
       commit();
     });
     objL.add(g);
@@ -263,6 +297,7 @@ function drawObjs(){
   if(sel){ const n = objL.findOne('#' + sel); if(n){ if(editing && !L.objects.find(o=>o.id === sel).locked) tr.nodes([n]); else flash(n); } }
   objL.batchDraw(); uiL.batchDraw();
   $('#selbar').hidden = !(TOUCH && editing && cur());
+  $('#selbar [data-sb="split"]').hidden = !(cur() && cur().type === 'subroom');
   drawList(); drawProps();
 }
 function hexA(h, a){ const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
@@ -314,6 +349,7 @@ $('#back').onclick = ()=>{ const o = cur(); if(!o) return; L.objects = [o].conca
 // มือถือ: แผงค่าของชิ้นเปิดเป็นหน้าต่างเลื่อนขึ้น ไม่ต้องเลื่อนจอลงไปหา
 $$('#selbar [data-sb]').forEach(b=>b.onclick = ()=>{
   const a = b.dataset.sb;
+  if(a === 'split') return splitDialog(cur());
   if(a !== 'props') return $('#' + a).click();
   const o = cur(); if(!o) return;
   const s = sheet({ title:'แก้ค่า · ' + objName(o), body:'<div data-pp></div>' });
@@ -327,12 +363,14 @@ function drawProps(target){
     P.innerHTML = editing ? `<h3>ห้อง ${esc(room.name)}</h3>
       <div class="f2"><div class="field"><span>กว้าง (cm)</span><input data-rw inputmode="numeric" value="${L.width_cm}"></div><div class="field"><span>ยาว (cm)</span><input data-rl inputmode="numeric" value="${L.length_cm}"></div></div>
       <p class="small tx2" style="margin:0">${TOUCH ? 'แตะชิ้นจากแถบด้านบนเพื่อวาง · แตะชิ้นบนแปลนเพื่อเลือก แล้วลากย้าย / ลากจุดมุมเพื่อยืด' : 'เลือกชิ้นจากแถบด้านบนเพื่อวาง แล้วลาก / ยืด / หมุนได้ · ลบด้วยปุ่ม Delete · ย้อนด้วย Ctrl+Z'}<br>แบ่งห้องย่อย: วาง "ห้องย่อย" แล้วลากตู้ / ชั้นเข้าไปในกรอบ</p>
+      <button class="btn block" data-splitroom style="margin-top:10px">▦ แบ่งห้อง ${esc(room.name)} เป็นห้องย่อย</button>
       ${L.objects.length ? '' : '<button class="btn block" data-preset style="margin-top:10px">เริ่มจากแบบพื้นฐาน (ผนัง + ประตู + โซน UNSORTED)</button>'}`
       : `<h3>${esc(room.name)}</h3><p class="small tx2" style="margin:0">${(L.width_cm/100).toFixed(2)} × ${(L.length_cm/100).toFixed(2)} m · ${boxes.length} กล่องในห้อง · ${esc(label(M.room_statuses, room.org_status))}</p>
       <p class="small tx2">แตะตู้ / ชั้นวาง / โซน บนแปลนเพื่อดูกล่องข้างใน หรือวางกล่องลงไป</p>`;
     const rw = $('[data-rw]', P), rl = $('[data-rl]', P);
     if(rw){ const ch = ()=>{ const w = +rw.value, l = +rl.value; if(w >= 50 && l >= 50){ L.width_cm = w; L.length_cm = l; drawGrid(); commit(); } }; rw.onchange = ch; rl.onchange = ch; }
     const pr = $('[data-preset]', P); if(pr) pr.onclick = preset;
+    const sp = $('[data-splitroom]', P); if(sp) sp.onclick = ()=>splitDialog(null);
     return;
   }
   const T = TYPES[o.type] || {};
@@ -347,7 +385,8 @@ function drawProps(target){
     return;
   }
   P.innerHTML = `<h3><span class="dot" style="background:${esc(o.color)}"></span>${esc(T.name)}${sr ? `<span class="small tx2" style="font-weight:400">· ใน ${esc(objName(sr))}</span>` : ''}</h3>
-    ${o.type === 'subroom' ? '<p class="small tx2" style="margin:0 0 8px">ลากตู้ / ชั้นวาง / โซน เข้าไปในกรอบ = ของห้องย่อยนี้</p>' : ''}
+    ${o.type === 'subroom' ? `<p class="small tx2" style="margin:0 0 8px">ลากตู้ / ชั้นวาง / โซน เข้าไปในกรอบ = ของห้องย่อยนี้</p>
+      <button class="btn block" data-split style="margin-bottom:10px">▦ แบ่งห้องนี้เป็นห้องย่อย</button>` : ''}
     <div class="field"><span>ชื่อ / ป้าย</span><input data-k="label" value="${esc(o.label||'')}"></div>
     <div class="f2"><div class="field"><span>กว้าง (cm)</span><input data-k="w" inputmode="numeric" value="${o.w}"></div><div class="field"><span>ลึก/ยาว (cm)</span><input data-k="h" inputmode="numeric" value="${o.h}"></div></div>
     <div class="f3"><div class="field"><span>X (cm)</span><input data-k="x" inputmode="numeric" value="${o.x}"></div><div class="field"><span>Y (cm)</span><input data-k="y" inputmode="numeric" value="${o.y}"></div><div class="field"><span>หมุน°</span><input data-k="rot" inputmode="numeric" value="${o.rot||0}"></div></div>
@@ -355,7 +394,12 @@ function drawProps(target){
     <div class="f2"><div class="field"><span>สี</span><input type="color" data-k="color" value="${esc(o.color || T.color)}" style="height:40px;padding:2px"></div>
     <div class="field"><span>&nbsp;</span><label class="small" style="display:flex;gap:6px;align-items:center;min-height:40px"><input type="checkbox" data-lock style="width:auto" ${o.locked ? 'checked' : ''}> ล็อกไม่ให้ขยับ</label></div></div>
     ${n.length ? `<p class="small tx2">มีกล่องผูกอยู่ ${n.length} กล่อง</p>` : ''}`;
-  $$('[data-k]', P).forEach(i=>i.onchange = ()=>{ const key = i.dataset.k; let v = i.value; if(['w','h','x','y','rot','levels'].includes(key)) v = Math.round(+v || 0); if(key === 'w' || key === 'h') v = Math.max(3, v); o[key] = v; commit(); });
+  $$('[data-k]', P).forEach(i=>i.onchange = ()=>{ const key = i.dataset.k; let v = i.value; if(['w','h','x','y','rot','levels'].includes(key)) v = Math.round(+v || 0); if(key === 'w' || key === 'h') v = Math.max(3, v);
+    const par = o.type === 'subroom' ? parentRect(subroomOf(o)) : null;
+    o[key] = v; if(par){ clampInto(o, par); if(+i.value !== o[key] && key !== 'label' && key !== 'color') toast('ห้องย่อยใหญ่/ล้นเกินห้องแม่ไม่ได้ — ปรับให้พอดีแล้ว');
+      ['w','h','x','y'].forEach(f=>{ const el = $(`[data-k="${f}"]`, P); if(el) el.value = o[f]; }); }
+    commit(); });
+  const spl = $('[data-split]', P); if(spl) spl.onclick = ()=>splitDialog(o);
   $('[data-lock]', P).onchange = e=>{ o.locked = e.target.checked; commit(); };
 }
 function drawList(){
@@ -381,6 +425,68 @@ function preset(){
     { id:uid(), type:'door', x:Math.min(W-60, 120), y:H-12, w:90, h:12, rot:0, color:'#c08a4a', label:'ประตู' },
     { id:uid(), type:'zone', x:W/2, y:H-130, w:Math.min(240, W-60), h:160, rot:0, color:'#b3462b', label:'UNSORTED' });
   commit();
+}
+
+/* ---------- แบ่งห้อง: เลือกทิศ จำนวน และความยาวแต่ละห้อง (รวมกันไม่เกินห้องแม่) ---------- */
+const SPLIT_COLORS = ['#3a5a8c', '#2f7d4f', '#8a4f9c', '#b3462b', '#9c7442', '#2f7f8c', '#7a7a2f', '#8c3a5a'];
+function splitDialog(p){
+  if(!editing) return;
+  const R = parentRect(p), W = Math.round(R.x2 - R.x1), H = Math.round(R.y2 - R.y1);
+  const pname = p ? objName(p) : room.name;
+  const st = { dir: H >= W ? 'v' : 'h', n: 2, sizes: [], names: [] };
+  const total = ()=>st.dir === 'v' ? H : W;
+  const equal = ()=>{ const t = total(), each = Math.floor(t / st.n / 10) * 10; st.sizes = Array.from({ length: st.n }, (_, i)=>i < st.n - 1 ? each : t - each * (st.n - 1)); };
+  const names = ()=>{ for(let i = 0; i < st.n; i++) if(!st.names[i]) st.names[i] = 'ห้อง ' + (i + 1); st.names.length = st.n; };
+  equal(); names();
+  const s = sheet({ title:'แบ่ง ' + pname, body:`
+    <p class="small tx2" style="margin-top:0">${esc(pname)} ขนาด ${mtxt(W)} × ${mtxt(H)} m · ห้องที่แบ่งจะอยู่ในกรอบนี้ ใหญ่เกินไม่ได้</p>
+    <div class="field"><span>แบ่งตาม</span><div class="seg" data-dir>
+      <button type="button" data-v="v">ความยาว ↕ (เรียงบนลงล่าง)</button><button type="button" data-v="h">ความกว้าง ↔ (เรียงซ้ายไปขวา)</button></div></div>
+    <div class="field"><span>จำนวนห้อง</span><div class="stepper"><button type="button" data-d="-1">−</button><input data-n inputmode="numeric" value="${st.n}"><button type="button" data-d="1">+</button></div></div>
+    <div class="field"><span data-lbl></span><div class="split-rows" data-rows></div>
+      <div class="split-sum" data-sum></div>
+      <button type="button" class="btn sm" data-eq style="margin-top:6px;align-self:flex-start">แบ่งเท่ากัน</button></div>`,
+    foot:`<button class="btn" data-n2>ยกเลิก</button><button class="btn pri" data-ok>แบ่งห้อง</button>` });
+  const E = s.el;
+  const sum = ()=>st.sizes.reduce((a, b)=>a + (+b || 0), 0);
+  const drawSum = ()=>{
+    const t = total(), u = sum(), el = $('[data-sum]', E);
+    el.className = 'split-sum' + (u > t ? ' bad' : '');
+    el.textContent = u > t ? `รวม ${u} cm เกิน ${t} cm ไป ${u - t} cm` : `รวม ${u} / ${t} cm` + (u < t ? ` · เหลือ ${t - u} cm ไม่ได้แบ่ง` : ' · พอดี');
+  };
+  const draw = ()=>{
+    $$('[data-dir] button', E).forEach(b=>b.classList.toggle('on', b.dataset.v === st.dir));
+    $('[data-lbl]', E).textContent = (st.dir === 'v' ? 'ความยาวแต่ละห้อง (cm) · กว้างเท่า ' : 'ความกว้างแต่ละห้อง (cm) · ยาวเท่า ') + (st.dir === 'v' ? W : H) + ' cm';
+    $('[data-rows]', E).innerHTML = st.sizes.map((v, i)=>`<div class="split-row"><i style="background:${SPLIT_COLORS[i % SPLIT_COLORS.length]}"></i>
+      <input data-nm="${i}" value="${esc(st.names[i])}" aria-label="ชื่อห้องที่ ${i + 1}"><input data-sz="${i}" inputmode="numeric" value="${v}" aria-label="ขนาดห้องที่ ${i + 1} (cm)"></div>`).join('');
+    $$('[data-nm]', E).forEach(x=>x.oninput = ()=>{ st.names[+x.dataset.nm] = x.value; });
+    $$('[data-sz]', E).forEach(x=>x.oninput = ()=>{ st.sizes[+x.dataset.sz] = Math.max(0, Math.round(+x.value || 0)); drawSum(); });
+    drawSum();
+  };
+  const setN = n=>{ st.n = Math.max(2, Math.min(12, n || 2)); $('[data-n]', E).value = st.n; names(); equal(); draw(); };
+  $$('[data-dir] button', E).forEach(b=>b.onclick = ()=>{ st.dir = b.dataset.v; equal(); draw(); });
+  $$('[data-d]', E).forEach(b=>b.onclick = ()=>setN(st.n + (+b.dataset.d)));
+  $('[data-n]', E).onchange = e=>setN(+e.target.value);
+  $('[data-eq]', E).onclick = ()=>{ equal(); draw(); };
+  $('[data-n2]', E).onclick = ()=>s.close();
+  $('[data-ok]', E).onclick = ()=>{
+    const t = total();
+    if(st.sizes.some(v=>v < 30)) return toast('แต่ละห้องต้องยาวอย่างน้อย 30 cm', 'bad');
+    if(sum() > t) return toast(`รวมเกินขนาด ${pname} — ลดความยาวลงก่อน`, 'bad');
+    let acc = 0;
+    const made = st.sizes.map((v, i)=>{
+      const o = { id: uid(), type:'subroom', rot:0, color: SPLIT_COLORS[i % SPLIT_COLORS.length], label: (st.names[i] || '').trim() || 'ห้อง ' + (i + 1), levels:0 };
+      if(st.dir === 'v') Object.assign(o, { x: Math.round((R.x1 + R.x2) / 2), y: Math.round(R.y1 + acc + v / 2), w: W, h: v });
+      else Object.assign(o, { x: Math.round(R.x1 + acc + v / 2), y: Math.round((R.y1 + R.y2) / 2), w: v, h: H });
+      acc += v; return o;
+    });
+    // ใส่ต่อจากห้องแม่ (อยู่ใต้ตู้/ชั้น) — ถ้าแบ่งทั้งห้อง ใส่ไว้ล่างสุด
+    const at = p ? L.objects.indexOf(p) + 1 : 0;
+    L.objects.splice(at, 0, ...made);
+    sel = null; commit(); s.close();
+    toast(`แบ่ง ${pname} เป็น ${made.length} ห้องแล้ว · แตะห้องเพื่อแก้ชื่อ หรือแบ่งต่อได้`, 'ok');
+  };
+  draw();
 }
 
 /* ---------- กล่องบนแปลน ---------- */
