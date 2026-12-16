@@ -71,6 +71,7 @@
     <button class="bigscan" id="scanBtn"><span data-i="qr"></span>สแกน QR กล่อง</button>
     <div class="bar">
       <input id="boxQ" type="search" placeholder="หรือพิมพ์รหัสกล่อง / ชื่อ / ของข้างใน" autocomplete="off">
+      <button class="btn" id="boxPrint" title="พิมพ์ฉลาก QR หลายกล่อง"><span data-i="print"></span> พิมพ์</button>
       <button class="btn" id="boxNew">+ กล่องใหม่</button>
     </div>
     <div id="boxList"></div>
@@ -85,6 +86,7 @@
 </div>
 
 <script src="inv-common.js"></script>
+<script src="inv-print.js"></script>
 <script src="inv-box.js"></script>
 <script src="inv-wo.js"></script>
 <script>
@@ -151,6 +153,8 @@ async function scanBox(){
   if(tab !== 'box') setTab('box');
   const v = await INV.scanCode({ title:'สแกน QR กล่อง', qrOnly:true });
   if(!v) return;
+  const wm = String(v).match(/[#?&]wo=(\d+)/);   // QR บนใบงานที่พิมพ์ → เปิดใบงาน
+  if(wm){ INV.openWO(+wm[1], loadWO); return; }
   const code = INV.codeFromScan(v);
   try{ await api('/inv/boxes/' + encodeURIComponent(code)); INV.openBox(code); }
   catch(e){ $('#boxQ').value = code; loadBoxes(); toast('ไม่พบกล่องรหัส ' + code + ' — ลองค้นหาด้านล่าง', 'bad'); }
@@ -169,6 +173,7 @@ async function loadBoxes(){
   }catch(e){ el.innerHTML = dbOff(e); }
 }
 $('#boxQ').addEventListener('input', ()=>{ clearTimeout(bt); bt = setTimeout(loadBoxes, 250); });
+$('#boxPrint').onclick = ()=>INV.pickBoxesToPrint();
 $('#boxNew').onclick = async ()=>{ const r = await INV.boxForm(); if(r){ loadBoxes(); INV.openBox(r.code); } };
 
 /* ---------- ห้อง ---------- */

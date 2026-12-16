@@ -440,7 +440,7 @@ async function openBox(code){
         const a = x.dataset.a;
         if(a === 'add'){ if(await itemForm(b)) load(); }
         else if(a === 'move'){ if(await moveBox(b)) load(); }
-        else if(a === 'print') INV.printLabels([b]);
+        else if(a === 'print') INV.labelDialog([b]);
         else if(a === 'photo'){ const fs = await INV.pickFile({ multiple:true }); if(!fs || !fs.length) return; const ph = [...(b.photos||[])]; for(const f of fs) ph.push(await INV.uploadFile(f)); const actor = await needActor(); await api('/inv/boxes/' + b.id, { method:'PUT', body:{ photos: ph, actor } }); load(); }
         else if(a === 'more'){
           const k = await choose('กล่อง ' + b.code, [

@@ -104,7 +104,7 @@ async function openWO(id, onDone){
           ${w.note ? `<div class="small" style="margin-top:4px">${esc(w.note)}</div>` : ''}
           ${w.source === 'board-mock' ? `<div class="tiny mute" style="margin-top:4px">คัดลอกจากรูปกระดาน (ข้อมูลตัวอย่าง) ตรวจแล้วแก้ได้</div>` : ''}
         </div>
-        <button class="btn sm" data-edit>${ic('edit')} แก้ไข</button>
+        <div class="col-acts"><button class="btn sm" data-edit>${ic('edit')} แก้ไข</button><button class="btn sm" data-print>${ic('print')} พิมพ์</button></div>
       </div>
       <div class="field" style="margin-top:10px"><span>สถานะงาน</span><select data-status>${M.wo_statuses.map(x=>`<option value="${x.key}" ${x.key === w.status ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
       ${cl.length ? `
@@ -122,6 +122,7 @@ async function openWO(id, onDone){
       <ul class="tl">${D.history.map(h=>`<li><time>${fmtDate(h.ts, true)} · ${esc(h.actor)}</time>${esc(INV.KIND[h.kind]||h.kind)} ${esc(h.item_name||'')}${h.qty != null && h.item_name ? ' × ' + h.qty : ''}${h.box_code ? ' → ' + esc(h.box_code) : ''}${h.from_text && h.kind === 'wo_status' ? ` <span class="mute">(${esc(label(M.wo_statuses, h.from_text))} → ${esc(label(M.wo_statuses, h.to_text))})</span>` : ''}${h.note ? `<div class="small mute">${esc(h.note)}</div>` : ''}</li>`).join('') || '<li>ยังไม่มี</li>'}</ul></details>`;
     const B = s.body;
     $$('[data-open]', B).forEach(x=>x.onclick = ()=>INV.openBox(x.dataset.open));
+    $('[data-print]', B).onclick = ()=>INV.woPrintDialog(D);
     $('[data-edit]', B).onclick = async ()=>{ const r = await woForm(w); if(r === 'deleted') s.close(); else if(r) reload(); };
     $('[data-status]', B).onchange = async e=>{
       try{ const actor = await needActor(); await api('/inv/wo/' + w.id, { method:'PUT', body:{ job_type:w.job_type, brand:w.brand, shop_id:w.shop_id, shop_name:w.shop_name, title:w.title,

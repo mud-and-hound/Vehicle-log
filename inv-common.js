@@ -7,7 +7,7 @@
    INV.needActor()  ชื่อผู้ทำรายการ (จำไว้ในเครื่อง) — ทุกการบันทึกต้องมี
    INV.snInput()    กรอก S/N: พิมพ์ / สแกน Barcode-QR / ถ่ายรูปอ่านตัวอักษร (OCR) / ประกอบจากหลายแหล่ง
    INV.scanCode()   เปิดกล้องสแกน QR / Barcode
-   INV.printLabels() พิมพ์ฉลากกล่อง QR
+   INV.labelHtml()   ฉลากกล่อง QR (พิมพ์ใน inv-print.js)
    ไลบรารีภายนอกโหลดเมื่อจำเป็นเท่านั้น และปักเวอร์ชันไว้
    ============================================================ */
 (function(){
@@ -466,24 +466,7 @@ function labelHtml(m, box, loc){
     <div class="qrq" data-qr="${esc(box.code)}"></div><div><div class="id" style="--n:${String(box.code||'').length || 1}">${esc(box.code)}</div><div class="ln">${esc(box.name||'')}${box.name?'<br>':''}${esc(loc||'')}</div>
     <div class="how">สแกนที่ เมนู ☰ › คลังอุปกรณ์ IT › ติดตามกล่อง</div></div></div>`;
 }
-async function printLabels(boxes, scale=1){
-  const m = await meta();
-  let area = $('#invPrint');
-  if(!area){ area = document.createElement('div'); area.id = 'invPrint'; document.body.appendChild(area);
-    const st = document.createElement('style');
-    // QR บนกระดาษ 32 มม. + ขอบขาวรอบ QR ≥ 4 มม. (quiet zone) — เล็กกว่านี้กล้องมือถืออ่านยาก
-    st.textContent = `#invPrint{display:none}@media print{@page{margin:8mm}body.inv-printing>*:not(#invPrint){display:none!important}body.inv-printing #invPrint{display:flex!important;flex-wrap:wrap;gap:6mm;padding:0}
-      #invPrint .label{break-inside:avoid;page-break-inside:avoid;width:92mm;max-width:none;grid-template-columns:40mm 1fr;padding:3mm;gap:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      /* ช่องข้อความกว้างราว 42 มม. ตัว mono กว้าง 0.6em → ย่อรหัสยาว (เช่น GD-HQ9999-0001) ให้อยู่ในกรอบ */
-      #invPrint .qrq{padding:4mm;background:#fff}#invPrint .qrq img,#invPrint .qrq canvas{width:32mm!important;height:32mm!important}
-      #invPrint .id{font-size:min(16pt, calc(64mm / var(--n,12)))}#invPrint .ln{font-size:9pt}#invPrint .how{font-size:7pt}}`;
-    document.head.appendChild(st); }
-  area.innerHTML = boxes.map(b=>`<div style="zoom:${scale}">${labelHtml(m, b, b.location)}</div>`).join('');
-  await Promise.all($$('[data-qr]', area).map(el=>renderQR(el, qrText(el.dataset.qr), 120)));
-  await Promise.all($$('img', area).map(i=>i.decode ? i.decode().catch(()=>{}) : null));   // รอรูป QR พร้อมก่อนสั่งพิมพ์
-  document.body.classList.add('inv-printing');
-  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('inv-printing'), 500); }, 300);
-}
+// พิมพ์ฉลาก / ใบงาน อยู่ใน inv-print.js (INV.printLabels, INV.labelDialog, INV.woPrintDialog)
 
 /* ---------- CSV (เปิดด้วย Excel) ---------- */
 function downloadCsv(name, rows){
@@ -497,5 +480,5 @@ function downloadCsv(name, rows){
 
 window.INV = { API, LS, esc, $, $$, ic, api, meta, brandOf, brandHtml, boxChip, boxTag, label, fmtDate, today, toast, fail, sheet, confirmBox, promptBox,
   actor, setActor, mountActorChip, pickPerson, needActor, loadScript, pickFile, fileToJpeg, uploadFile, photoUrl, viewPhoto,
-  scanCode, shrinkImage, ocrImage, snCandidates, snMerge, snInput, snMergeTool, boxUrl, qrText, renderQR, labelHtml, printLabels, downloadCsv };
+  scanCode, shrinkImage, ocrImage, snCandidates, snMerge, snInput, snMergeTool, boxUrl, qrText, renderQR, labelHtml, downloadCsv };
 })();

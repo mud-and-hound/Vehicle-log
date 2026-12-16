@@ -226,3 +226,20 @@ details.hist>summary::after{content:"แสดง ▾";font-size:12px;font-weigh
 .wi .end{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:38vw;min-width:0}
 .wi .end .cl-st{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .wi.boxed{background:#f3f8f4}
+
+/* ---------- พิมพ์ (inv-print.js) ---------- */
+.wo-head .col-acts{display:flex;flex-direction:column;gap:6px;flex:none}
+/* ตัวอย่างแผ่นฉลาก A4 2×5 — แตะช่องที่จะเริ่ม */
+.lprev{display:flex;flex-direction:column;align-items:center}
+.lgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:0;width:min(62vw,260px);aspect-ratio:194/281;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.lgrid button{border:1px dashed var(--tx3);margin:-.5px;font:600 10.5px var(--mono);color:var(--tx3);display:grid;place-items:center;overflow:hidden;padding:2px}
+.lgrid button.fill{background:rgba(138,106,74,.1);color:var(--tx);border-style:solid;border-color:var(--amber)}
+.lgrid button.used{background:repeating-linear-gradient(45deg,var(--soft) 0 6px,#fff 6px 12px);color:var(--tx3);font-family:var(--sans);font-weight:400}
+.li.pk{cursor:pointer}
+.li.pk input{width:20px;height:20px;flex:none;accent-color:var(--amber)}
+/* ตัวเลือกรูปแบบพิมพ์ใบงาน */
+.popt{display:flex;flex-direction:column;gap:8px}
+.popt button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel)}
+.popt button b{font-size:14.5px;font-weight:600}
+.popt button span{font-size:12.5px;color:var(--tx2)}
+.popt button.on{border-color:var(--amber);background:rgba(138,106,74,.07);box-shadow:inset 0 0 0 1px var(--amber)}
