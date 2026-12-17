@@ -19,6 +19,26 @@
 .mtabs button.on{border-color:var(--tx);background:var(--tx);color:#fff}
 .mtabs button.on b,.mtabs button.on small{color:#fff}
 @media (max-width:420px){ .mtabs button small{display:none} }
+/* มือถือ: หัวหน้ากะทัดรัด ให้รายการใบงาน + ปุ่มเปลี่ยนหน้าอยู่ในจอเดียว */
+@media (max-width:560px){
+  .hero{margin:0 0 8px}
+  .hero h1{font-size:17px}
+  .mtabs{gap:6px;margin-bottom:10px}
+  .mtabs button{padding:8px 4px;gap:2px;border-radius:12px}
+  .mtabs button svg{width:20px;height:20px}
+  .mtabs button b{font-size:13.5px;white-space:nowrap}
+  .mtabs button small{display:none}
+  .wrap .bar{flex-wrap:nowrap}
+  .wrap .bar input{min-width:0}
+  .wrap .bar .btn{white-space:nowrap;flex:none}
+  #woSeg{flex-wrap:nowrap;gap:5px}
+  #woSeg button{padding:5px 10px;min-height:34px;font-size:12.5px;white-space:nowrap}
+  .wolist{gap:6px}
+  .wolist .woc{padding:6px 10px 6px 0;row-gap:1px}
+  .wolist .woc .t{font-size:14.5px}
+  .wolist .woc .s,.wolist .woc .e{font-size:12px}
+  .wolist .woc .bb{margin:-6px 0}
+}
 .bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
 .bar input{flex:1;min-width:170px;font-size:16px}
 /* รายการใบงาน */
@@ -31,6 +51,12 @@
 .woc .e{grid-row:1/3;grid-column:3;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12.5px;white-space:nowrap}
 .woc.done{opacity:.6}
 .more{display:block;margin:10px auto 0}
+.wopager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px;color:var(--tx2)}
+.wopager select{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size:13px}
+.wopager .pg{display:flex;align-items:center;gap:6px}
+.wopager .pg button{width:38px;height:38px;border:1px solid var(--line);border-radius:10px;background:var(--panel);display:grid;place-items:center;font-size:18px;line-height:1;color:var(--tx)}
+.wopager .pg button:disabled{opacity:.35}
+.wopager .pg b{min-width:52px;text-align:center;font-weight:500;color:var(--tx)}
 /* ปุ่มสแกนใหญ่ */
 .bigscan{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:22px 16px;border:none;border-radius:16px;background:var(--tx);color:#fff;font:600 18px var(--sans,inherit);cursor:pointer;margin-bottom:12px}
 .bigscan svg{width:30px;height:30px}
@@ -59,7 +85,7 @@
   <!-- ใบงาน -->
   <section data-p="wo">
     <div class="bar">
-      <input id="woQ" type="search" placeholder="ค้นหา สาขา / รหัส / เลขใบงาน" autocomplete="off">
+      <input id="woQ" type="search" placeholder="ค้นหาสาขา / รหัส / เลขที่" autocomplete="off">
       <button class="btn pri" id="woNew">+ สร้างใบงาน</button>
     </div>
     <div class="seg" id="woSeg" style="margin-bottom:10px"><button data-s="open" class="on">ยังไม่เสร็จ</button><button data-s="pending">ยังเก็บของไม่ครบ</button><button data-s="all">ทั้งหมด</button></div>
@@ -113,7 +139,17 @@ function setTab(t, push=true){
 $$('#tabs button').forEach(b=>b.onclick = ()=>setTab(b.dataset.t));
 
 /* ---------- ใบงาน ---------- */
-let WO = [], woSeg = 'open', woShow = 40;
+let WO = [], woSeg = 'open', woPage = 0;
+// จำนวนต่อหน้า: เลือกเองได้ (จำไว้ในเครื่อง) · ครั้งแรกเลือกค่าที่มากที่สุดที่ยังพอดีจอไม่ต้องเลื่อน
+const WO_PER = [5, 10, 15, 20, 50, 100];
+let woPer = +localStorage.getItem('inv:woPer') || 0;
+let woCardH = 72;   // ค่าเดาก่อนวัด (การ์ด + ช่องไฟ)
+function fitPer(el){
+  const top = el.getBoundingClientRect().top + window.scrollY;
+  const room = window.innerHeight - top - 64;            // เหลือที่ให้แถวเปลี่ยนหน้า
+  const fit = Math.floor((room + 6) / woCardH);          // วัดความสูงการ์ดจริงหลังวาดครั้งแรก
+  return [...WO_PER].reverse().find(n=>n <= fit) || 5;
+}
 async function loadWO(){
   try{ WO = (await api('/inv/wo')).data; drawWO(); }
   catch(e){ $('#woList').innerHTML = dbOff(e); }
@@ -130,7 +166,11 @@ function drawWO(){
   const el = $('#woList');
   if(!rows.length){ el.innerHTML = `<div class="empty"><b>${q ? 'ไม่พบใบงาน' : 'ยังไม่มีใบงาน'}</b>กด "+ สร้างใบงาน"</div>`; return; }
   const sd = INV.shortDate;
-  el.innerHTML = `<div class="wolist">${rows.slice(0, woShow).map(w=>{
+  const per = woPer || fitPer(el);
+  const pages = Math.max(1, Math.ceil(rows.length / per));
+  woPage = Math.min(woPage, pages - 1);
+  const from = woPage * per;
+  el.innerHTML = `<div class="wolist">${rows.slice(from, from + per).map(w=>{
     const left = w.checklist ? w.checklist.pending + w.checklist.unset : 0;
     const date = w.close_date ? 'Close ' + sd(w.close_date) : w.open_date ? 'Open ' + sd(w.open_date) : w.set_date ? 'Set ' + sd(w.set_date) : '';
     return `<button type="button" class="woc ${INV.WO_DONE.includes(w.status) ? 'done' : ''}" data-wo="${w.id}" style="--b:${esc(brandOf(M, w.brand).color)}">
@@ -139,13 +179,22 @@ function drawWO(){
       <span class="s">${esc(label(M.job_types, w.job_type))}${date ? ' · ' + date : ''}${w.owner ? ' · ' + esc(w.owner) : ''}${w.source === 'board-mock' ? ' · ตัวอย่าง' : ''}</span>
       <span class="e"><span class="st-${w.status}">${esc(label(M.wo_statuses, w.status))}</span>${w.checklist ? `<span class="${left ? 'wait' : 'ok'}">${left ? 'ค้าง ' + left : 'ของครบ'}</span>` : ''}</span>
     </button>`; }).join('')}</div>
-    ${rows.length > woShow ? `<button class="btn more" data-more>แสดงเพิ่ม (${rows.length - woShow})</button>` : ''}
-    <p class="tiny mute" style="text-align:center;margin-top:8px">${rows.length} ใบงาน</p>`;
+    <div class="wopager">
+      <label>แสดง <select data-per aria-label="จำนวนใบงานต่อหน้า">${WO_PER.map(n=>`<option value="${n}" ${n === per ? 'selected' : ''}>${n}</option>`).join('')}</select> <span class="tiny">จาก ${rows.length}</span></label>
+      ${pages > 1 ? `<span class="pg"><button type="button" data-pg="-1" aria-label="หน้าก่อน" ${woPage ? '' : 'disabled'}>‹</button><b>${woPage + 1} / ${pages}</b><button type="button" data-pg="1" aria-label="หน้าถัดไป" ${woPage < pages - 1 ? '' : 'disabled'}>›</button></span>` : ''}
+    </div>`;
   $$('[data-wo]', el).forEach(x=>x.onclick = ()=>INV.openWO(+x.dataset.wo, loadWO));
-  const mo = $('[data-more]', el); if(mo) mo.onclick = ()=>{ woShow += 40; drawWO(); };
+  // โหมดพอดีจอ: วัดการ์ดจริง ถ้าได้จำนวนต่อหน้าไม่ตรงกับที่ประมาณไว้ วาดใหม่อีกครั้ง
+  const cs = $$('.woc', el);
+  if(!woPer && cs.length > 1){
+    const h = Math.round(cs[1].getBoundingClientRect().top - cs[0].getBoundingClientRect().top);
+    if(h && Math.abs(h - woCardH) > 1){ woCardH = h; if(fitPer(el) !== per) return drawWO(); }
+  }
+  $('[data-per]', el).onchange = e=>{ woPer = +e.target.value; localStorage.setItem('inv:woPer', woPer); woPage = Math.floor(from / woPer); drawWO(); };
+  $$('[data-pg]', el).forEach(b=>b.onclick = ()=>{ woPage += +b.dataset.pg; drawWO(); });
 }
-$$('#woSeg button').forEach(b=>b.onclick = ()=>{ woSeg = b.dataset.s; woShow = 40; $$('#woSeg button').forEach(x=>x.classList.toggle('on', x === b)); drawWO(); });
-let wt = 0; $('#woQ').addEventListener('input', ()=>{ clearTimeout(wt); wt = setTimeout(()=>{ woShow = 40; drawWO(); }, 200); });
+$$('#woSeg button').forEach(b=>b.onclick = ()=>{ woSeg = b.dataset.s; woPage = 0; $$('#woSeg button').forEach(x=>x.classList.toggle('on', x === b)); drawWO(); });
+let wt = 0; $('#woQ').addEventListener('input', ()=>{ clearTimeout(wt); wt = setTimeout(()=>{ woPage = 0; drawWO(); }, 200); });
 async function newWO(){ const id = await INV.woForm(); if(id){ await loadWO(); INV.openWO(id, loadWO); } }
 $('#woNew').onclick = newWO;
 
