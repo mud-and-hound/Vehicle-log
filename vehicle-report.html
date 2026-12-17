@@ -294,7 +294,25 @@ function typeSummary(rows){
   const parts = Object.entries(c).map(([t,n])=>`${t} ${n}`);
   return parts.length > 1 ? parts.join(' · ') + ' · ' : '';
 }
-const destOf = t => [t.DestCode, t.DestName].filter(Boolean).join(' - ') || 'ไม่ระบุปลายทาง';
+/* ---------- สาขาที่เปลี่ยนรหัส (ใบงาน Convert / Relocation ในคลังอุปกรณ์ IT · /inv/branch-changes) ----------
+   ทริปที่บันทึกด้วยรหัส/ชื่อเดิม → ต่อท้าย "(ปัจจุบัน …)" · สาขาใหม่ในรายชื่อ → ต่อท้าย "(เดิม …)" */
+let BRANCH_CHANGES = [];
+function loadBranchChanges(){
+  return fetch(CONFIG.API_URL + '/inv/branch-changes').then(r=>r.json()).then(j=>{ BRANCH_CHANGES = (j && j.ok && j.data) || []; }).catch(()=>{});
+}
+function destNote(brand, code, name){
+  if(!code && !name) return '';
+  // ล่าสุดก่อน: ถ้าเปลี่ยนหลายรอบ ให้บอกรหัสปัจจุบันล่าสุด
+  for(let i = BRANCH_CHANGES.length - 1; i >= 0; i--){
+    const c = BRANCH_CHANGES[i];
+    if(brand && c.brand_group && c.brand_group !== brand) continue;
+    const codeChanged = c.old_code && c.old_code !== c.new_code;
+    const hit = codeChanged ? code === c.old_code : (c.old_name && c.old_name !== c.new_name && name === c.old_name && (!c.old_code || code === c.old_code));
+    if(hit) return ` (ปัจจุบัน ${[c.new_shop_id, c.new_code, c.new_name].filter(Boolean).join(' ')})`;
+  }
+  return '';
+}
+const destOf = t => ([t.DestCode, t.DestName].filter(Boolean).join(' - ') + destNote(t.Brand, t.DestCode, t.DestName)) || 'ไม่ระบุปลายทาง';
 const tripLink = t => `vehicle-log-v3.html?trip=${encodeURIComponent(t.ID)}`;
 const yearOf = t => Number((t.OutDate||'').slice(0,4));
 const monthOf = t => Number((t.OutDate||'').slice(5,7));
@@ -741,7 +759,7 @@ window.addEventListener('resize', ()=>{ clearTimeout(_rz); _rz = setTimeout(()=>
 async function load(){
   const box = document.getElementById('report');
   try{
-    const [r, rv] = await Promise.all([fetch(CONFIG.API_URL + '/trips'), fetch(CONFIG.API_URL + '/vehicles').catch(()=>null)]);
+    const [r, rv] = await Promise.all([fetch(CONFIG.API_URL + '/trips'), fetch(CONFIG.API_URL + '/vehicles').catch(()=>null), loadBranchChanges()]);
     const j = await r.json();
     if(!j.ok) throw new Error('bad response');
     trips = j.data || [];

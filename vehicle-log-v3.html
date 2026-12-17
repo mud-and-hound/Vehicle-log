@@ -201,6 +201,7 @@ html.has-uibar .hero .stat-row{margin-top:2px}
 .dest-opt .id{font-family:var(--mono);font-size:12px;color:var(--tx3);flex-shrink:0}
 .dest-opt .code{font-weight:600;flex-shrink:0}
 .dest-opt .nm{color:var(--tx2);min-width:0}
+.dest-opt .bp-old{color:var(--tx3);font-size:12px}
 .dest-opt.active,.dest-opt.sel{background:var(--panel)}
 @media (hover:hover){ .dest-opt:hover{background:var(--panel)} }
 .dest-opt.sel .code,.dest-opt.sel .nm{color:var(--amber)}
@@ -945,6 +946,30 @@ function padShopId(id){
   return /^\d+$/.test(s) ? s.padStart(4,'0') : s;
 }
 function branchLabel(b){ return `${padShopId(b.shopId)} - ${b.code} - ${b.name}`; }
+/* ---------- สาขาที่เปลี่ยนรหัส (ใบงาน Convert / Relocation ในคลังอุปกรณ์ IT · /inv/branch-changes) ----------
+   ทริปที่บันทึกด้วยรหัส/ชื่อเดิม → ต่อท้าย "(ปัจจุบัน …)" · สาขาใหม่ในรายชื่อ → ต่อท้าย "(เดิม …)" */
+let BRANCH_CHANGES = [];
+function loadBranchChanges(){
+  return fetch(CONFIG.API_URL + '/inv/branch-changes').then(r=>r.json()).then(j=>{ BRANCH_CHANGES = (j && j.ok && j.data) || []; }).catch(()=>{});
+}
+function destNote(brand, code, name){
+  if(!code && !name) return '';
+  // ล่าสุดก่อน: ถ้าเปลี่ยนหลายรอบ ให้บอกรหัสปัจจุบันล่าสุด
+  for(let i = BRANCH_CHANGES.length - 1; i >= 0; i--){
+    const c = BRANCH_CHANGES[i];
+    if(brand && c.brand_group && c.brand_group !== brand) continue;
+    const codeChanged = c.old_code && c.old_code !== c.new_code;
+    const hit = codeChanged ? code === c.old_code : (c.old_name && c.old_name !== c.new_name && name === c.old_name && (!c.old_code || code === c.old_code));
+    if(hit) return ` (ปัจจุบัน ${[c.new_shop_id, c.new_code, c.new_name].filter(Boolean).join(' ')})`;
+  }
+  return '';
+}
+// สาขาที่มาจากการเปลี่ยนรหัส → "เดิม 0018 DTA Amporn Ayudhaya" (ค้นด้วยรหัสเดิมก็เจอ)
+function branchOldNote(b){
+  const c = [...BRANCH_CHANGES].reverse().find(x=>(b.id && x.branch_id === b.id) || ((x.new_brand_group || x.brand_group) === b.brand && padShopId(x.new_shop_id) === padShopId(b.shopId)));
+  if(!c) return '';
+  return 'เดิม ' + [c.old_shop_id ? padShopId(c.old_shop_id) : '', c.old_code, c.old_name !== b.name ? c.old_name : ''].filter(Boolean).join(' ');
+}
 function updateDestCount(brand){
   const n = BRANCHES.filter(b=>b.brand===brand).length;
   document.getElementById('destCount').textContent = `${n.toLocaleString()} สาขาในแบรนด์ ${brand} · ค้นหาได้ทั้งเลขสาขา, ชื่อย่อ, หรือชื่อเต็ม`;
@@ -972,7 +997,7 @@ function filterBranches(brand, raw){
   const words = q.split(/\s+/);
   return inBrand.map(b=>{
     const id = String(b.shopId).toLowerCase(), pid = padShopId(b.shopId).toLowerCase(), code = b.code.toLowerCase(), name = b.name.toLowerCase();
-    if(!words.every(w=>`${pid} - ${code} - ${name} ${id}`.includes(w))) return null;
+    if(!words.every(w=>`${pid} - ${code} - ${name} ${id} ${branchOldNote(b).toLowerCase()}`.includes(w))) return null;
     // ตรงเป๊ะกับเลขสาขา/ชื่อย่อขึ้นก่อน ตามด้วยอันที่ขึ้นต้นด้วยคำที่พิมพ์
     const rank = (q===id || q===pid || q===code) ? 0 : (id.startsWith(q) || pid.startsWith(q) || code.startsWith(q) || name.startsWith(q)) ? 1 : 2;
     return {b, rank};
@@ -1037,7 +1062,7 @@ function renderBranchPicker(){
     : `${picker.items.length.toLocaleString()} สาขาในแบรนด์ ${picker.brand} · พิมพ์ค้นหา หรือเลื่อนหาแล้วแตะเลือก`;
   const cur = picker.input ? picker.input.value.trim().toLowerCase() : '';
   if(picker.items.length){
-    list.innerHTML = picker.items.map((b,i)=>`<div class="dest-opt${branchLabel(b).toLowerCase()===cur?' sel':''}" role="option" data-i="${i}"><span class="id">${escapeHtml(padShopId(b.shopId))}</span><span class="code">${escapeHtml(b.code)}</span><span class="nm">${escapeHtml(b.name)}</span></div>`).join('');
+    list.innerHTML = picker.items.map((b,i)=>`<div class="dest-opt${branchLabel(b).toLowerCase()===cur?' sel':''}" role="option" data-i="${i}"><span class="id">${escapeHtml(padShopId(b.shopId))}</span><span class="code">${escapeHtml(b.code)}</span><span class="nm">${escapeHtml(b.name)}${branchOldNote(b) ? ` <small class="bp-old">(${escapeHtml(branchOldNote(b))})</small>` : ''}</span></div>`).join('');
   }else if(!q){
     list.innerHTML = `<div class="picker-empty">ยังไม่มีรายชื่อสาขาในแบรนด์ ${escapeHtml(picker.brand)}</div>`;
   }else{
@@ -1214,7 +1239,7 @@ function render(){
       </div>
       ${viewTrips.map((t,i)=>{
         const dist = distOf(t);
-        const destLabel = [t.DestCode, t.DestName, t.PurposeType].filter(Boolean).join(' - ');
+        const destLabel = [t.DestCode, t.DestName, t.PurposeType].filter(Boolean).join(' - ') + destNote(t.Brand, t.DestCode, t.DestName);
         const mRange = (t.MileageStart!=null && t.MileageStart!=='' && t.MileageEnd!=null && t.MileageEnd!=='')
           ? `${Number(t.MileageStart).toLocaleString()} → ${Number(t.MileageEnd).toLocaleString()}` : 'ยังไม่ระบุไมค์';
         return `
@@ -1799,7 +1824,7 @@ async function openDetail(id){
   detailStops = stops;
 
   const dist = (trip.MileageEnd!=null && trip.MileageEnd!=='' && trip.MileageStart!=null && trip.MileageStart!=='' && Number(trip.MileageEnd)>=Number(trip.MileageStart)) ? (Number(trip.MileageEnd)-Number(trip.MileageStart)) : null;
-  const destLabel = [trip.DestCode, trip.DestName, trip.PurposeType].filter(Boolean).join(' - ');
+  const destLabel = [trip.DestCode, trip.DestName, trip.PurposeType].filter(Boolean).join(' - ') + destNote(trip.Brand, trip.DestCode, trip.DestName);
   const statusChip = trip.Status==='in_progress'
     ? `<span class="status-chip progress"><span class="active-dot" style="width:5px;height:5px"></span>กำลังเดินทาง</span>`
     : `<span class="status-chip done">เดินทางเสร็จแล้ว</span>`;
@@ -1820,7 +1845,7 @@ async function openDetail(id){
     </div>`;
 
   stops.forEach(s=>{
-    const sLabel = [s.DestCode, s.DestName].filter(Boolean).join(' - ');
+    const sLabel = [s.DestCode, s.DestName].filter(Boolean).join(' - ') + destNote(s.Brand, s.DestCode, s.DestName);
     html += `<div class="stop-card">
       <div class="stop-card-top"><span><svg class="ic" viewBox="0 0 24 24" style="width:12px;height:12px;color:var(--amber)">${ic('location-pin-parking')}</svg> #${s.Seq} ${s.CreatedAt?'· '+fmtTime(s.CreatedAt):''}</span>
         <span class="stop-btns">
@@ -1898,7 +1923,7 @@ function runExport(){
   const aoa = [header];
   rows.forEach((t,i)=>{
     const dist = (t.MileageEnd!=null && t.MileageEnd!=='' && t.MileageStart!=null && t.MileageStart!=='' && Number(t.MileageEnd)>=Number(t.MileageStart)) ? (Number(t.MileageEnd)-Number(t.MileageStart)) : '';
-    const dest = [t.DestCode, t.DestName].filter(Boolean).join(' - ');
+    const dest = [t.DestCode, t.DestName].filter(Boolean).join(' - ') + destNote(t.Brand, t.DestCode, t.DestName);
     const userDisplay = (t.UserIn && t.UserIn!==t.UserOut) ? `${t.UserOut||''}/${t.UserIn}` : (t.UserOut||'');
     aoa.push([
       i+1,
@@ -2147,7 +2172,8 @@ async function init(){
     const [tripsResult, branchesResult] = await Promise.allSettled([
       apiGetTrips(),
       fetch(CONFIG.API_URL + '/branches').then(r=>r.json()),
-      loadVehicles()
+      loadVehicles(),
+      loadBranchChanges()
     ]);
     if(tripsResult.status === 'fulfilled'){
       trips = tripsResult.value;
@@ -2156,7 +2182,7 @@ async function init(){
       showToast('เชื่อมต่อฐานข้อมูลไม่ได้ตอนนี้ เช็คอินเทอร์เน็ตแล้วรีเฟรชอีกครั้ง');
     }
     if(branchesResult.status === 'fulfilled' && branchesResult.value.ok && branchesResult.value.data && branchesResult.value.data.length){
-      BRANCHES = branchesResult.value.data.map(b=>({brand:b.Brand, shopId:String(b.ShopID), code:b.Code, name:b.Name}));
+      BRANCHES = branchesResult.value.data.map(b=>({id:b.ID, brand:b.Brand, shopId:String(b.ShopID), code:b.Code, name:b.Name}));
     }
     const note = document.getElementById('connNote');
     note.style.display = 'block';

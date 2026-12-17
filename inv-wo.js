@@ -42,12 +42,20 @@ const PLUGS = ['หัวกลม 5.5×2.5', 'หัวกลม 5.5×2.1', '�
 async function woForm(w){
   const M = await meta();
   const isNew = !w;
-  w = w || { job_type:'close', brand:'GD', shop_id:'', shop_name:'', title:'', set_date:'', open_date:'', close_date:'', status:'pending', owner:'', note:'' };
+  w = w || { job_type:'close', brand:'GD', shop_id:'', shop_name:'', title:'', set_date:'', open_date:'', close_date:'', status:'pending', owner:'', note:'', old_brand:'', old_shop_id:'', old_shop_name:'' };
+  const brandOpts = cur=>M.brands.filter(b=>b.active || b.code === cur).map(b=>`<option value="${esc(b.code)}" ${b.code === cur ? 'selected' : ''}>${esc(b.code)} · ${esc(b.name)}</option>`).join('');
   const d10 = v=>v ? String(v).slice(0,10) : '';
   return new Promise(res=>{
     let done = false;
     const s = sheet({ title: isNew ? 'สร้างใบงาน' : 'แก้ไข ' + w.wo_no, body:`
       <div class="field"><span>ประเภทงาน</span><select data-f="job_type">${M.job_types.map(j=>`<option value="${j.key}" ${j.key === w.job_type ? 'selected' : ''}>${esc(j.name)}${j.collect ? ' · มีรายการเก็บอุปกรณ์' : ''}</option>`).join('')}</select></div>
+      <div class="cvold" data-old hidden>
+        <div class="cvold-t">สาขาเดิม</div>
+        <div class="f2"><div class="field"><span>แบรนด์เดิม</span><select data-f="old_brand">${brandOpts(w.old_brand || w.brand)}</select></div>
+          <div class="field"><span>รหัสสาขาเดิม</span><div class="row nw"><input data-f="old_shop_id" value="${esc(w.old_shop_id||'')}" placeholder="เช่น 0018"><button type="button" class="btn" data-pickold title="เลือกจากรายชื่อสาขา">${ic('search')}</button></div></div></div>
+        <div class="field"><span>ชื่อสาขาเดิม</span><input data-f="old_shop_name" value="${esc(w.old_shop_name||'')}"></div>
+        <div class="cvold-t" style="margin-top:6px">สาขาใหม่ ↓</div>
+      </div>
       <div class="f2"><div class="field"><span>แบรนด์</span><select data-f="brand">${M.brands.filter(b=>b.active || b.code === w.brand).map(b=>`<option value="${esc(b.code)}" ${b.code === w.brand ? 'selected' : ''}>${esc(b.code)} · ${esc(b.name)}</option>`).join('')}</select></div>
         <div class="field"><span>รหัสสาขา</span><div class="row nw"><input data-f="shop_id" value="${esc(w.shop_id||'')}" placeholder="เช่น 1028"><button type="button" class="btn" data-pick title="เลือกจากรายชื่อสาขา">${ic('search')}</button></div></div></div>
       <div class="field"><span>ชื่อสาขา / สถานที่</span><input data-f="shop_name" value="${esc(w.shop_name||'')}"></div>
@@ -59,6 +67,10 @@ async function woForm(w){
       onClose(){ if(!done) res(null); } });
     const E = s.el, F = k=>$(`[data-f="${k}"]`, E);
     $('[data-pick]', E).onclick = async ()=>{ const r = await INV.pickBranch(brandOf(M, F('brand').value).branch_group, F('shop_id').value); if(r){ F('shop_id').value = r.shop_id; if(r.name && !F('shop_name').value) F('shop_name').value = r.name; } };
+    $('[data-pickold]', E).onclick = async ()=>{ const r = await INV.pickBranch(brandOf(M, F('old_brand').value).branch_group, F('old_shop_id').value); if(r){ F('old_shop_id').value = r.shop_id; if(r.name) F('old_shop_name').value = r.name;
+      if(!F('shop_name').value && r.name) F('shop_name').value = r.name; } };
+    const tog = ()=>{ $('[data-old]', E).hidden = !(M.transfer_types || []).includes(F('job_type').value); };
+    F('job_type').addEventListener('change', tog); tog();
     $('[data-owner]', E).onclick = async ()=>{ const n = await INV.pickPerson('ผู้รับผิดชอบ', F('owner').value); if(n) F('owner').value = n; };
     $('[data-n]', E).onclick = ()=>s.close();
     const del = $('[data-del]', E);
@@ -69,6 +81,8 @@ async function woForm(w){
         const actor = await needActor();
         const body = { job_type:F('job_type').value, brand:F('brand').value, shop_id:F('shop_id').value.trim(), shop_name:F('shop_name').value.trim(), title:F('title').value.trim() || F('shop_name').value.trim(),
           set_date:F('set_date').value, open_date:F('open_date').value, close_date:F('close_date').value, status: w.status || 'pending', owner:F('owner').value.trim(), note:F('note').value, actor };
+        const tr = (M.transfer_types || []).includes(body.job_type);
+        Object.assign(body, { old_brand: tr ? F('old_brand').value : '', old_shop_id: tr ? F('old_shop_id').value.trim() : '', old_shop_name: tr ? F('old_shop_name').value.trim() : '' });
         if(!body.shop_name && !body.shop_id) return toast('ใส่สาขาก่อน', 'bad');
         const r = await api('/inv/wo' + (isNew ? '' : '/' + w.id), { method: isNew ? 'POST' : 'PUT', body });
         done = true; toast(isNew ? 'สร้างใบงาน ' + r.wo_no + ' แล้ว' : 'บันทึกแล้ว', 'ok'); res(isNew ? r.id : w.id); s.close();
@@ -86,11 +100,14 @@ async function openWO(id, onDone){
   const s = sheet({ title:'ใบงาน', wide:true, body:'<div class="loading">กำลังโหลด…</div>',
     onClose(){ if(location.hash.startsWith('#wo=')) history.replaceState(null, '', back && !back.startsWith('#wo=') ? back : location.pathname); onDone && onDone(); } });
   let D = null;
-  const spec = Object.fromEntries(M.checklist.map(c=>[c.key, c]));
+  const spec = Object.fromEntries([...M.checklist, ...(M.cv_checklist || [])].map(c=>[c.key, c]));
   const specOf = c=>(spec[c.item_key] || {}).special || '';
 
   const render = ()=>{
-    const w = D.wo, cl = D.checklist;
+    const w = D.wo, tr = INV.isTransfer(w, M);
+    const cvRows = tr ? D.checklist.filter(c=>specOf(c) === 'cv') : [];
+    const cl = D.checklist.filter(c=>specOf(c) !== 'cv');
+    const cvLeft = cvRows.filter(c=>M.cl_pending.cv.includes(c.status)).length;
     s.setTitle(w.wo_no);
     const ready = cl.filter(c=>!c.box_id && M.cl_received.includes(c.status) && c.qty > 0);
     const left = cl.filter(c=>(M.cl_pending[specOf(c)] || M.cl_pending['']).includes(c.status)).length;
@@ -100,6 +117,7 @@ async function openWO(id, onDone){
         <div class="grow">
           <div class="wo-shop">${esc(w.shop_name || w.title)}</div>
           <div class="small tx2"><span class="code">${esc(shopCode(w))}</span> · ${esc(label(M.job_types, w.job_type))}${w.title && w.title !== w.shop_name ? ' · ' + esc(w.title) : ''}</div>
+          ${tr && (w.old_shop_id || w.old_shop_name) ? `<div class="cvfrom">เดิม <span class="code">${esc(INV.oldShopCode(w))}</span> ${esc(w.old_shop_name || '')} <b>→</b> ใหม่ <span class="code">${esc(shopCode(w))}</span> ${esc(w.shop_name || '')}</div>` : ''}
           <div class="small tx2">${dates || 'ยังไม่ระบุวันที่'}${w.owner ? ' · ' + ic('user') + ' ' + esc(w.owner) : ''}</div>
           ${w.note ? `<div class="small" style="margin-top:4px">${esc(w.note)}</div>` : ''}
           ${w.source === 'board-mock' ? `<div class="tiny mute" style="margin-top:4px">คัดลอกจากรูปกระดาน (ข้อมูลตัวอย่าง) ตรวจแล้วแก้ได้</div>` : ''}
@@ -107,8 +125,17 @@ async function openWO(id, onDone){
         <div class="col-acts"><button class="btn sm" data-edit>${ic('edit')} แก้ไข</button><button class="btn sm" data-print>${ic('print')} พิมพ์</button></div>
       </div>
       <div class="field" style="margin-top:10px"><span>สถานะงาน</span><select data-status>${M.wo_statuses.map(x=>`<option value="${x.key}" ${x.key === w.status ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+      ${tr ? `
+        <div class="sec-title">แจ้งเปลี่ยน${w.job_type === 'relocation' ? ' / ย้ายร้าน' : ' (Convert)'} · ${cvRows.length ? (cvLeft ? `<span class="wait">ค้าง ${cvLeft}</span>` : '<span class="ok">ครบ</span>') : ''}<span class="grow"></span></div>
+        ${cvRows.length ? `<div class="witems">${cvRows.map(c=>cvCard(c)).join('')}</div>` : `<div class="warn info">${ic('list')}<span>ยังไม่มีเช็กลิสต์แจ้งเปลี่ยน <button class="btn sm" data-init style="margin-left:6px">สร้างเช็กลิสต์</button></span></div>`}
+        <div class="row" style="margin-top:8px">
+          <button class="btn" data-brch>${ic('map')} อัปเดตรายชื่อสาขา</button>
+          <button class="btn" data-mail2>${ic('doc')} ส่งเมลแจ้ง</button>
+        </div>
+        ${(D.branch_changes || []).length ? `<div class="tiny tx2" style="margin-top:6px">${D.branch_changes.map(b=>`อัปเดตรายชื่อสาขาแล้ว ${fmtDate(b.changed_at, true)}: ${esc(b.old_shop_id)} ${esc(b.old_code)} ${esc(b.old_name)} → ${esc(b.new_shop_id)} ${esc(b.new_code)} ${esc(b.new_name)}`).join('<br>')}</div>` : ''}
+        ${INV.mailListHtml(D.mails || [])}` : ''}
       ${cl.length ? `
-        <div class="sec-title">อุปกรณ์ในงานนี้ · ${left ? `<span class="wait">ค้าง ${left}</span>` : '<span class="ok">ครบ</span>'}<span class="grow"></span></div>
+        <div class="sec-title">${tr ? 'อุปกรณ์เก็บคืน' : 'อุปกรณ์ในงานนี้'} · ${left ? `<span class="wait">ค้าง ${left}</span>` : '<span class="ok">ครบ</span>'}<span class="grow"></span></div>
         <p class="tiny tx2" style="margin:0 0 6px">แตะรายการเพื่อดูรูปและข้อมูล · ใส่สถานะ / S/N / รูป ได้ในนั้น</p>
         <div class="witems">${cl.map(c=>itemCard(c)).join('')}</div>
         <div class="row" style="margin-top:10px">
@@ -131,9 +158,23 @@ async function openWO(id, onDone){
     };
     const init = $('[data-init]', B); if(init) init.onclick = async ()=>{ try{ const actor = await needActor(); await api(`/inv/wo/${w.id}/checklist/init?actor=${encodeURIComponent(actor)}`, { method:'POST' }); reload(); }catch(e){ fail(e); } };
     $$('[data-row]', B).forEach(x=>x.onclick = ()=>itemView(cl.find(c=>c.id === +x.dataset.row)));
+    const ctx = { M, D, save, reload };
+    $$('[data-cvrow]', B).forEach(x=>x.onclick = ()=>INV.cvRowForm(cvRows.find(c=>c.id === +x.dataset.cvrow), ctx));
+    const bc = $('[data-brch]', B); if(bc) bc.onclick = ()=>INV.branchChangeDialog(D, ctx).catch(fail);
+    const m2 = $('[data-mail2]', B); if(m2) m2.onclick = ()=>INV.mailDialog(D, ctx).catch(fail);
+    if(tr) INV.bindMailList(B, ctx);
     $$('[data-addrow]', B).forEach(x=>x.onclick = ()=>rowForm(null));
     const tb = $('[data-tobox]', B); if(tb) tb.onclick = ()=>toBox(ready);
   };
+
+  // การ์ดรายการแจ้งเปลี่ยน: ชื่อ · เดิม → ใหม่ · สถานะ
+  function cvCard(c){
+    const st = !c.status ? 'mute' : c.status === 'เสร็จแล้ว' || c.status === 'ไม่เกี่ยวข้อง' ? 'ok' : 'wait';
+    const sub = [esc(INV.cvPairsShort(c)), c.photos.length ? c.photos.length + ' รูป' : '', esc(c.note || '')].filter(Boolean).join(' · ');
+    return `<button type="button" class="wi cv" data-cvrow="${c.id}">
+      <span class="main"><span class="t">${esc(c.item_name)}</span><span class="s">${sub || '&nbsp;'}</span></span>
+      <span class="end"><span class="cl-st cl-${st}">${esc(c.status || 'ยังไม่ได้ทำ')}</span></span></button>`;
+  }
 
   // การ์ด 1 รายการอุปกรณ์: รูปย่อ · ชื่อ · จำนวน/S/N · สถานะ
   function itemCard(c){

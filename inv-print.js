@@ -92,6 +92,9 @@ const CSS = `
 #invPrint .wo .sn{font:7.3pt 'JetBrains Mono','Prompt',monospace;word-break:break-all}
 #invPrint .wo .ad{font-size:7.2pt;color:#222;margin-top:.3mm}
 #invPrint .wo .notes .wl{height:5.5mm}
+#invPrint .wo .cvt .st{width:52mm}
+#invPrint .wo .cvt .it{width:52mm}
+#invPrint .wo .pr{display:grid;grid-template-columns:1fr auto 1fr;gap:2mm;align-items:end}
 #invPrint .wo .sig{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:3mm;break-inside:avoid;page-break-inside:avoid}
 #invPrint .wo .sig>div{border:.3mm solid #000;padding:1.6mm 2.5mm;text-align:center;font-size:8pt}
 #invPrint .wo .sig b{display:block;text-align:left;font-size:8.5pt}
@@ -237,8 +240,24 @@ function woHtml(M, D, { filled=true } = {}){
   const box = on=>`<span class="box">${on ? '✓' : ''}</span>`;
   const line = '<span class="wl"></span>';
 
+  // Convert / Relocation: รายการแจ้งเปลี่ยน (เดิม → ใหม่) แยกเป็นตารางของตัวเองก่อนตารางอุปกรณ์
+  const cvSpec = Object.fromEntries((M.cv_checklist || []).map(c=>[c.key, c]));
+  const tr = INV.isTransfer ? INV.isTransfer(w, M) : false;
+  let cvRows = tr ? D.checklist.filter(c=>cvSpec[c.item_key]) : [];
+  if(tr && !cvRows.length) cvRows = (M.cv_checklist || []).map(x=>({ item_key:x.key, item_name:x.name, status:'', pairs:[], note:'' }));
+  const cvRowHtml = (c, i)=>{
+    const sp = cvSpec[c.item_key] || {}, cur = filled ? (c.status || '') : '';
+    const opts = ['เสร็จแล้ว', 'ยังไม่ได้ทำ', 'ไม่เกี่ยวข้อง']; if(cur && !opts.includes(cur)) opts.push(cur);
+    const pairs = filled ? (c.pairs || []).filter(x=>x.old || x.new || x.label) : [];
+    const blank = sp.old || sp.new ? `<div class="pr"><span class="wl"></span><span>→</span><span class="wl"></span></div>` : line;
+    return `<tr><td class="n">${i + 1}</td><td class="it"><b>${esc(c.item_name)}</b>${sp.old ? `<div class="sub">${esc(sp.old)} → ${esc(sp.new || 'ใหม่')}</div>` : ''}</td>
+      <td class="st">${opts.map(o=>`<span class="opt${o === cur ? ' on' : ''}">${box(o === cur)}${esc(o)}</span>`).join(' ')}</td>
+      <td>${pairs.length ? pairs.map(x=>`<div class="sn">${x.label ? esc(x.label) + ': ' : ''}${esc(x.old || '-')} → <b>${esc(x.new || '-')}</b></div>`).join('') : blank}${filled && c.note ? `<div class="ad">${esc(c.note)}</div>` : ''}</td>
+      <td class="chk">${box(false)}</td></tr>`;
+  };
+
   // แถวอุปกรณ์: ใช้รายการจริงของใบงาน · ถ้ายังไม่มีและเป็นงานเก็บของ ใช้รายการมาตรฐาน · งานอื่นเว้นบรรทัดให้เขียน
-  let rows = D.checklist.map(c=>({ c, sp:(spec[c.item_key] || {}).special || '', ad:(spec[c.item_key] || {}).adapter ?? true }));
+  let rows = D.checklist.filter(c=>!cvSpec[c.item_key]).map(c=>({ c, sp:(spec[c.item_key] || {}).special || '', ad:(spec[c.item_key] || {}).adapter ?? true }));
   if(!rows.length && jt.collect) rows = M.checklist.map(x=>({ c:{ item_name:x.name, serials:[], qty:0, status:'' }, sp:x.special, ad:x.adapter }));
   const free = !rows.length;
 
@@ -275,6 +294,7 @@ function woHtml(M, D, { filled=true } = {}){
       <tr><th>แบรนด์</th><td><div class="bl">${br.logo ? `<img src="${esc(br.logo)}" alt="">` : ''}<span>${esc(br.name)}</span></div></td>
           <th>รหัสสาขา</th><td><b class="sn" style="font-size:9pt">${esc(INV.shopCode(w))}</b></td></tr>
       <tr><th>สาขา / สถานที่</th><td colspan="3"><b>${esc(w.shop_name || w.title || '')}</b></td></tr>
+      ${tr ? `<tr><th>สาขาเดิม</th><td colspan="3">${w.old_shop_id || w.old_shop_name ? `<b class="sn" style="font-size:9pt">${esc(INV.oldShopCode(w))}</b> ${esc(w.old_shop_name || '')} &nbsp;→&nbsp; <b class="sn" style="font-size:9pt">${esc(INV.shopCode(w))}</b> ${esc(w.shop_name || '')}` : '______________________ → ______________________'}</td></tr>` : ''}
       <tr><th>ประเภทงาน</th><td>${esc(jt.name)}</td><th>สถานะ</th><td>${filled && st ? esc(st.name) : ''}</td></tr>
       <tr><th>วันที่ Set / Open / Close</th><td>${[w.set_date ? 'Set ' + thDate(w.set_date) : '', w.open_date ? 'Open ' + thDate(w.open_date) : '', w.close_date ? 'Close ' + thDate(w.close_date) : ''].filter(Boolean).join(' · ') || '-'}</td>
           <th>ผู้รับผิดชอบ</th><td>${esc(w.owner || '')}</td></tr>
@@ -283,7 +303,10 @@ function woHtml(M, D, { filled=true } = {}){
       <tr><th>วันที่ปฏิบัติงาน</th><td>____ / ____ / ________</td><th>เวลาเข้า – ออก</th><td>______ : ______ &nbsp;–&nbsp; ______ : ______ น.</td></tr>
     </table>
 
-    <div class="sec">${free ? 'รายการงาน / อุปกรณ์' : 'รายการตรวจเช็กอุปกรณ์'}<small>${free ? 'เขียนรายการที่ทำ' : 'ติ๊กสถานะ · เขียน S/N ที่ได้รับคืน · ✓ เมื่อตรวจแล้ว'}</small></div>
+    ${tr ? `<div class="sec">รายการแจ้งเปลี่ยน${w.job_type === 'relocation' ? ' / ย้ายร้าน' : ' (Convert)'}<small>ติ๊กสถานะ · เขียนค่าเดิม → ใหม่</small></div>
+    <table class="cl cvt"><thead><tr><th class="n">#</th><th>รายการ</th><th class="st">สถานะ</th><th>เดิม → ใหม่ · หมายเหตุ</th><th class="chk">ตรวจ</th></tr></thead>
+      <tbody>${cvRows.map(cvRowHtml).join('')}</tbody></table>` : ''}
+    <div class="sec">${free ? 'รายการงาน / อุปกรณ์' : tr ? 'อุปกรณ์เก็บคืน' : 'รายการตรวจเช็กอุปกรณ์'}<small>${free ? 'เขียนรายการที่ทำ' : 'ติ๊กสถานะ · เขียน S/N ที่ได้รับคืน · ✓ เมื่อตรวจแล้ว'}</small></div>
     <table class="cl">
       <thead><tr><th class="n">#</th><th>${free ? 'รายการ' : 'อุปกรณ์'}</th><th class="q">จำนวน</th><th class="st">${free ? 'ผล / สถานะ' : 'สถานะ'}</th><th>S/N · หมายเหตุ</th><th class="chk">ตรวจ</th></tr></thead>
       <tbody>${free ? freeRows : rows.map(rowHtml).join('')}</tbody>

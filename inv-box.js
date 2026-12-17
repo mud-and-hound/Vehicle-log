@@ -26,6 +26,7 @@ function branches(){
   return branchesP;
 }
 INV.branches = branches;
+INV.branchesReset = ()=>{ branchesP = null; };
 
 /* ---------- เลือกสาขา (ค้นหาจากข้อมูลสาขาเดิมของระบบรถ) ---------- */
 async function pickBranch(group, current=''){
